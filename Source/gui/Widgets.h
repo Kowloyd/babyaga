@@ -1,0 +1,78 @@
+// BABYAGA — Widgets.h
+// Drawing primitives (brushed / relief metal, screws, placards, engraving,
+// dot-matrix text) and the custom display widgets.
+#pragma once
+#include <JuceHeader.h>
+#include "Palette.h"
+
+namespace bby::ui
+{
+// ---------------------------------------------------------------- drawing --
+namespace Draw
+{
+    /** Raised, screwed-on metal plate with brushed grain and bevelled relief. */
+    void plate (juce::Graphics&, juce::Rectangle<float>, Material, bool screws = true, float corner = 3.0f);
+    /** Recessed well (for displays, ribbon, meters). */
+    void well (juce::Graphics&, juce::Rectangle<float>, float corner = 3.0f);
+    /** Raised diamond-tread relief pattern (subtle, for chassis bands). */
+    void reliefTread (juce::Graphics&, juce::Rectangle<float>, float alpha = 0.10f);
+    void screw (juce::Graphics&, juce::Point<float> centre, float radius);
+    /** Black riveted name placard with cream engraved capitals (photo 1 "RADIATION"). */
+    void placard (juce::Graphics&, juce::Rectangle<float>, const juce::String&, float textH = 11.0f);
+    /** Engraved caption: cream on dark metal, dark-with-highlight on aluminium. */
+    void engraved (juce::Graphics&, const juce::String&, juce::Rectangle<float>, bool onLight,
+                   float height = 8.5f, juce::Justification j = juce::Justification::centred);
+    /** Painted cockpit zone frame around a module (photo 2). */
+    void zoneFrame (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    /** 5×7 dot-matrix text (vintage calculator / instrument display). */
+    void matrixText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, float dotPitch,
+                     juce::Justification j = juce::Justification::centredLeft, bool drawUnlitCells = true);
+    float matrixTextWidth (const juce::String&, float dotPitch);
+}
+
+// ---------------------------------------------------------------- widgets --
+/** Black glass multi-line dot-matrix display. */
+class MatrixDisplay : public juce::Component
+{
+public:
+    void setLines (const juce::StringArray& l) { if (l != lines) { lines = l; repaint(); } }
+    void setDotPitch (float p) { pitch = p; repaint(); }
+    void paint (juce::Graphics&) override;
+private:
+    juce::StringArray lines;
+    float pitch = 2.0f;
+};
+
+/** Cream-faced moving-needle meter (photo 1 "CHAMBER CURRENT" style). */
+class AnalogMeter : public juce::Component
+{
+public:
+    explicit AnalogMeter (juce::String caption = "OUTPUT") : label (std::move (caption)) {}
+    /** Linear peak 0..1+; ballistics are applied here. */
+    void setLevel (float linear);
+    void paint (juce::Graphics&) override;
+private:
+    juce::String label;
+    float needle = 0.0f;   // 0..1 across the scale
+};
+
+/** Momentary RANDOM push cap (photo 2 air-brake buttons), red bezel ring. */
+class CapButton : public juce::TextButton
+{
+public:
+    CapButton (const juce::String& text, juce::Colour ring) : juce::TextButton (text) { ringColour = ring; }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+private:
+    juce::Colour ringColour;
+};
+
+/** Virtual ribbon controller — springs back to centre when RETURN is set. */
+class RibbonSlider : public juce::Slider
+{
+public:
+    RibbonSlider();
+    bool springBack = true;
+    void mouseUp (const juce::MouseEvent&) override;
+    void paint (juce::Graphics&) override;
+};
+} // namespace bby::ui

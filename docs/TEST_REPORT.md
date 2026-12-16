@@ -1,0 +1,76 @@
+# BABYAGA — Test Report (v0.2, Phase 1–3 foundation)
+
+**What was actually run:** the platform-independent DSP core (`Source/dsp/`) compiled with GCC 13.3 (`-std=c++17 -O2 -Wall -Wextra`, 0 warnings) and syntax-checked with Clang, on Linux x86_64, 48 kHz, 256-sample blocks. Command: `c++ -std=c++17 -O2 -ISource tests/dsp_tests.cpp -o dsp_tests && ./dsp_tests demos`
+
+**What was NOT run:** the JUCE wrapper and GUI (`Source/plugin/`, `Source/gui/`) were not compiled — JUCE is not available in the build environment used for this delivery. No VST3/AU/Standalone binary has been built or loaded in a host yet. No Logic Pro / Apple Silicon test has been performed. These are the first items of the next session on the Mac Mini (see README).
+
+Pass criteria per test: finite output, peak ≤ 1.0, |DC| < 0.02, RMS above silence. "L/R diff" > 0 shows true stereo (independent channels).
+
+```
+EJCH · 25 electromagnetic source models
+  CRT Flyback Whine                  OK    peak 0.235  rms 0.0260  dc -0.0000  L/R diff 0.0227
+  CRT Degauss Thump                  OK    peak 0.372  rms 0.0749  dc -0.0000  L/R diff 0.0042
+  CRT Raster Buzz                    OK    peak 0.498  rms 0.1051  dc +0.0001  L/R diff 0.1062
+  HDD Seek Chirp                     OK    peak 0.366  rms 0.0302  dc -0.0000  L/R diff 0.0013
+  CPU Load Whine                     OK    peak 0.312  rms 0.0739  dc +0.0000  L/R diff 0.0725
+  Data Bus Chatter                   OK    peak 0.365  rms 0.0796  dc +0.0000  L/R diff 0.0734
+  SMPS Squeal                        OK    peak 0.428  rms 0.0930  dc -0.0003  L/R diff 0.0815
+  Charger Pulse                      OK    peak 0.310  rms 0.0581  dc -0.0000  L/R diff 0.0167
+  Single-Coil Hum                    OK    peak 0.256  rms 0.0614  dc -0.0000  L/R diff 0.0120
+  Amp Ground Loop                    OK    peak 0.291  rms 0.0949  dc +0.0000  L/R diff 0.0055
+  Fluorescent Ballast                OK    peak 0.306  rms 0.0630  dc -0.0000  L/R diff 0.0191
+  Flicker Starter                    OK    peak 0.338  rms 0.0615  dc -0.0000  L/R diff 0.0458
+  LED PWM Whine                      OK    peak 0.422  rms 0.0979  dc -0.0000  L/R diff 0.1164
+  Transformer Hum                    OK    peak 0.333  rms 0.1074  dc -0.0001  L/R diff 0.0090
+  Motor Brush Arc                    OK    peak 0.196  rms 0.0410  dc -0.0000  L/R diff 0.0233
+  Stepper Motor                      OK    peak 0.381  rms 0.0888  dc -0.0000  L/R diff 0.0514
+  GSM Burst                          OK    peak 0.283  rms 0.0787  dc -0.0000  L/R diff 0.0631
+  Bluetooth Hop                      OK    peak 0.280  rms 0.0876  dc +0.0000  L/R diff 0.0907
+  Wi-Fi Beacon                       OK    peak 0.425  rms 0.0212  dc +0.0000  L/R diff 0.0070
+  White Noise                        OK    peak 0.725  rms 0.2490  dc +0.0003  L/R diff 0.2612
+  Pink Noise                         OK    peak 0.725  rms 0.2881  dc +0.0001  L/R diff 0.3172
+  Brown Noise                        OK    peak 0.725  rms 0.2939  dc -0.0013  L/R diff 0.3189
+  Blue Noise                         OK    peak 0.206  rms 0.0461  dc -0.0000  L/R diff 0.0479
+  Geiger Counter                     OK    peak 0.337  rms 0.0248  dc -0.0000  L/R diff 0.0197
+  Vinyl Surface                      OK    peak 0.299  rms 0.0215  dc -0.0000  L/R diff 0.0136
+EJCH · Texture Generator
+  EMF NOISE                          OK    peak 0.276  rms 0.0643  dc +0.0000  L/R diff 0.0676
+  MAG INTERF                         OK    peak 0.259  rms 0.0609  dc -0.0001  L/R diff 0.0567
+  COIL WHINE                         OK    peak 0.173  rms 0.0539  dc +0.0000  L/R diff 0.0571
+  DIG BURST                          OK    peak 0.165  rms 0.0208  dc -0.0000  L/R diff 0.0000
+  XFMR DRONE                         OK    peak 0.307  rms 0.0995  dc -0.0001  L/R diff 0.0016
+  FIELD MOD                          OK    peak 0.229  rms 0.0708  dc -0.0000  L/R diff 0.0744
+EJCH · Hybrid Physical Modelling
+  CELLO                              OK    peak 0.668  rms 0.2678  dc +0.0000  L/R diff 0.2638
+  METAL PLATE                        OK    peak 0.491  rms 0.1822  dc -0.0003  L/R diff 0.2190
+  RESONANT TUBE                      OK    peak 0.307  rms 0.0622  dc +0.0000  L/R diff 0.0579
+  METAL STRING                       OK    peak 0.298  rms 0.0582  dc -0.0000  L/R diff 0.0572
+  WOODEN BODY                        OK    peak 0.526  rms 0.2025  dc -0.0004  L/R diff 0.2314
+  INDUSTRIAL                         OK    peak 0.375  rms 0.1272  dc -0.0001  L/R diff 0.1563
+EJCH · Self-oscillator (no notes)
+  Self-osc drone, synced             OK    peak 0.089  rms 0.0500  dc -0.0000  L/R diff 0.0036
+ZED · modules
+  PEAK 12dB                          OK    peak 0.404  rms 0.0966  dc -0.0000  L/R diff 0.0307
+  PEAK 24dB                          OK    peak 0.395  rms 0.0964  dc -0.0000  L/R diff 0.0307
+  PROPHET 12dB                       OK    peak 0.725  rms 0.2160  dc -0.0003  L/R diff 0.0717
+  PROPHET 24dB                       OK    peak 0.693  rms 0.2040  dc -0.0004  L/R diff 0.0698
+  JUNO 12dB                          OK    peak 0.363  rms 0.0755  dc +0.0004  L/R diff 0.0502
+  JUNO 24dB                          OK    peak 0.311  rms 0.0688  dc +0.0004  L/R diff 0.0454
+Stress · 100 global randomisations (level safety)
+  random patches                     OK    worst peak 0.725
+Performance · everything on, 10 voices per pool
+  rendered 5.0 s in 1.19 s → 23.8 % of one core (worst case: 10 EJCH + 30 ZED voices + drone)
+
+ALL TESTS PASSED — 0 failure(s)
+```
+
+## Pitch accuracy (FFT, 0.18 Hz resolution)
+
+| Model | Note | Expected | Measured fundamental |
+|---|---|---|---|
+| Hybrid · Cello | G2 / D3 | 98.00 / 146.83 Hz | 98.0 / 146.9 Hz |
+| Hybrid · Metal Plate | C3 | 130.81 Hz | 130.7 Hz |
+| Hybrid · Resonant Tube | C2 | 65.41 Hz | 65.4 Hz (odd-harmonic series 196 / 327 / 458 Hz) |
+| ZED · PROPHET chord | C4 | 261.63 Hz | 261.66 Hz |
+
+An earlier build drove the hybrid exciter with a fixed 100 Hz mains pulse; this added a note-independent 200 Hz component and pulled the cello 20 cents sharp. The exciter now pulses at the body pitch (EBow principle); the table above is after that fix.

@@ -1,0 +1,123 @@
+# BABYAGA — Architecture (v0.2)
+
+## 1. Principles
+
+* **One codebase.** All synthesis lives in `Source/dsp/` as plain C++17 with no JUCE and no OS headers, so the same
+  maths runs on arm64 and x86_64, on macOS, Windows and Linux, and can be unit-tested without a host.
+* **Thin wrapper.** `Source/plugin/` converts host data (parameters, MIDI, play-head) into plain structs
+  (`SynthParams`, `MidiEvent`, `Transport`) once per block and calls `BabyagaSynth::process`.
+* **One parameter table.** `Parameters.cpp` declares every parameter once. That table builds the APVTS layout, the
+  lock-free audio-thread copy (`Binder::pull`) and the write-back used by RANDOM (`Binder::push`), so a control
+  without DSP behind it, or DSP without a host parameter, cannot exist.
+* **Zero-latency synthesis.** No look-ahead anywhere in the signal path. The output safety limiter has instant
+  attack and no delay. (Effects that need oversampling — Phase 5 — will report their latency separately.)
+
+## 2. Signal flow
+
+```
+MIDI in ──► BabyagaSynth (sample-accurate segmenting between events)
+              │  bend · ribbon · mod wheel · sustain
+              ├─► EJCH engine ── 10-voice pool ──────────────────────────────┐
+              │      each voice: 6 × EmSource  ─► BLEND/MORPH gains (equal-power, pan)
+              │                  TextureGenerator (6 generators, 9 macros)    │
+              │                  HybridModel (EM exciter → resonant body)     │
+              │      + Self-oscillator drone voice (MIDI out of its pitch)    │
+              │      module clocks: sample-accurate from host ppq when playing
+              ├─► ZED engine                                                   ├─► Σ ─► DC block ─► master vol
+              │      PEAK  (10 voices, 2 osc, SVF 12/24)                      │       ─► peak limiter (−1 dBFS)
+              │      PROPHET (10 voices, 2 osc, ZDF ladder, hard sync)        │       ─► soft ceiling ─► out L/R
+              │      JUNO  (10 voices, DCO+sub+noise, ladder, chorus I/II)     │
+              │      BLEND/MORPH across the three modules (equal-power)       │
+              └───────────────────────────────────────────────────────────────┘
+```
+
+All stages are stereo: decorrelated noise per channel, L/R-detuned resonant bodies, osc1/osc2 stereo placement with
+independent L/R filter states, stereo chorus.
+
+## 3. Module map
+
+| Requirement section | File(s) |
+|---|---|
+| Core primitives (smoothing, ADSR, SVF, ladder, resonator, PolyBLEP) | `dsp/core/*.h` |
+| Voice management (10 voices, steal fade, sustain, glide) | `dsp/core/VoicePool.h` |
+| EJCH 6 modules · 25 sources · DAW sync · BLEND/MORPH | `dsp/ejch/EmSources.h`, `EjchEngine.h` |
+| Self-oscillator | `EjchEngine.h` (`updateDrone`) + MIDI out in `BabyagaSynth.h` |
+| Electromagnetic Texture Generator | `dsp/ejch/TextureGenerator.h` |
+| Hybrid Physical Modelling | `dsp/ejch/HybridModel.h` |
+| ZED · PEAK / PROPHET / JUNO | `dsp/zed/ZedEngine.h` |
+| Ribbon (pitch / glide / filter / modulation / morph) | `BabyagaSynth.h` |
+| Intelligent RANDOM (per module, per engine, global) | `dsp/Randomizer.h`, `PluginProcessor::randomize` |
+| Parameters / state save | `plugin/Parameters.*`, `PluginProcessor.cpp` |
+| GUI | `gui/*` |
+
+### The 25 EM source models
+
+| Category | Models |
+|---|---|
+| CRT | Flyback Whine · Degauss Thump · Raster Buzz |
+| Computers / HDD | HDD Seek Chirp · CPU Load Whine · Data Bus Chatter |
+| Power supplies | SMPS Squeal · Charger Pulse |
+| Guitar / amp | Single-Coil Hum · Amp Ground Loop |
+| Lighting | Fluorescent Ballast · Flicker Starter · LED PWM Whine |
+| Transformers / motors | Transformer Hum · Motor Brush Arc · Stepper Motor |
+| Wireless | GSM Burst · Bluetooth Hop · Wi-Fi Beacon |
+| Noise machines | White · Pink · Brown · Blue (all note-pitchable through a tracking resonator) |
+| Geiger / vinyl | Geiger Counter (Poisson clicks) · Vinyl Surface |
+
+Every model is synthesised in real time, tracks the played pitch × module TUNE, and reads its module clock
+(DAW-locked when SYNC is on, free 0.1–40 Hz otherwise).
+
+## 4. Decisions on ambiguous points (please confirm or correct)
+
+1. **"Individual output control" on each EM module** → implemented as *OUT PAN* (stereo placement on the EJCH bus).
+   Real per-module plugin output buses (multi-out) are possible later in VST3/AU; that would change the bus layout.
+2. **ZED "Glide −36…+36"** → a semitone *start offset* that the note glides in from, plus a separate *glide time*.
+   EJCH "Glide Pitch −24…+24" works the same way; EJCH also has GLIDE on/off and SPEED.
+3. **Texture Generator controls** → the nine requested controls are shared macros, and each of the six generators has
+   its own level (and its own DSP). Fully separate controls per generator (54 parameters) belong on its EDIT page.
+4. **Self-oscillator ON + notes** → the drone runs autonomously and keeps sounding; an incoming note retunes it
+   (quantised to semitones if QNT is on), and the normal polyphonic voices still play. With SYNC it re-articulates on a tempo
+   division. With MIDI on, its pitch is sent as MIDI notes.
+5. **Polyphony** → 10 voices *per pool* (EJCH, PEAK, PROPHET, JUNO). That keeps four independent arpeggiators and the four
+   split zones possible. Worst case measured: all pools full + drone = 22.6 % of one x86 core.
+6. **Pitch-bend range** is one global parameter (0–24 st) shared by both engines.
+
+## 5. Contradictions and hard parts found in the specification
+
+* **MIDI OUT in Logic Pro.** Logic does not take MIDI out of AU *instruments*. The self-oscillator and (later) arpeggiator
+  MIDI output will work in VST3 hosts and the standalone app. For Logic, options are a companion AU MIDI-FX build or
+  internal-only routing — see `docs/MIDI.md`.
+* **Preset volume.** 100 global + 300 EJCH + 200 hybrid + 3 × 200 ZED = **1 200 factory presets**, each required to be a
+  distinct, meaningful sound. That is a sound-design job, not code. Proposal: the preset system first (Phase 5), then
+  designing the presets in batches per category, with a scripted helper for levels and naming.
+* **"Zero latency" vs. oversampled distortion.** Oversampling adds a small filter delay. Proposal: minimum-phase IIR
+  oversampling (≈ 1–3 samples), reported to the host only while distortion/saturation is active.
+* **1100 × 760 main window** cannot hold every control of the spec. As the spec says, EDIT, FX, PATCH, MPE and SPLIT will be
+  separate windows.
+* **True MPE per voice + Split + four arpeggiators** need a per-voice modulation matrix. The voice pools are already
+  per module for this reason; the matrix is Phase 5.
+
+## 6. Delivery status
+
+| Area | Status in v0.2 |
+|---|---|
+| Universal CMake/JUCE project, VST3/AU/Standalone targets, universal macOS | ✅ written · ⏳ first build pending |
+| DSP core, voice pools, glide, sustain, pitch-bend, mod-wheel vibrato | ✅ implemented + tested |
+| EJCH: 6 modules, 25 sources, DAW sync, BLEND/MORPH + SPREAD | ✅ implemented + tested |
+| Self-oscillator (sync, quantise, MIDI out) | ✅ implemented + tested (MIDI out untested in a host) |
+| Texture Generator (6 generators) | ✅ implemented + tested |
+| Hybrid PM (6 bodies, EM exciter, ADSR) | ✅ implemented + tested (pitch verified) |
+| ZED: PEAK / PROPHET / JUNO (2 osc each, filters, ADSR, glide) | ✅ implemented + tested |
+| Ribbon controller (5 targets) | ✅ implemented |
+| RANDOM per module / per engine / global, level-safe | ✅ implemented + stress-tested (100 patches) |
+| Output safety (DC block, limiter, NaN guard) | ✅ implemented + tested |
+| Main GUI: industrial look, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
+| EJCH arpeggiator, ZED arpeggiators ×3 | ⏳ Phase 4/5 |
+| Matrix looper | ⏳ Phase 3b |
+| FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
+| Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
+| ZED EDIT pages, serial/parallel routing inside ZED | ⏳ Phase 4 |
+| Preset browser + factory/user banks | ⏳ Phase 5 (DAW session recall already works through plugin state) |
+
+No control appears in the GUI before its DSP exists. That is why FX, PATCH, MPE, SPLIT, EDIT, arpeggiators and the
+looper are not shown yet.
