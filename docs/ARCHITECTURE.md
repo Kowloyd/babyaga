@@ -116,7 +116,7 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | Main GUI: Eurorack case, 2 × 84 HP rows, industrial faceplates, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
 | EJCH arpeggiator + 3 ZED arpeggiators (Juno-60 style, DAW-locked, swing, hold/latch, link, MIDI out) | ✅ DSP implemented + tested · ✅ GUI: ARP flip page (v0.5) |
 | Matrix Looper (EJCH sources, DAW-locked, feedback, resolution, MIDI CC 80–83) | ✅ DSP + tests + GUI LOOP page (v0.6) |
-| FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
+| Master FX: delay, reverb, distortion, saturation; EJCH + ZED sends; SEND/INSERT; 5 presets each | ✅ DSP + tests + FX panel (v0.8) |
 | Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
 | ZED EDIT pages + serial/parallel routing (cycle-safe, visual) | ✅ DSP + tests + GUI EDIT/ROUTE pages (v0.7) |
 | Preset browser + factory/user banks | ⏳ Phase 5 (DAW session recall already works through plugin state) |
@@ -232,3 +232,45 @@ reference; the code is original.
 it produced denormal floats. Without flush-to-zero this made ZED about 70 % slower. The envelope now snaps exactly to
 sustain. It also caches its coefficients instead of calling `exp()` every sample. On an identical patch, v0.7 now runs
 at the same CPU as v0.6.
+
+## 11. Master effects (v0.8)
+
+The **FX** cap on SYSTEM opens the MASTER EFFECTS panel over the dimmed instrument. Its 84 HP row holds:
+
+| Module | Width |
+|---|---|
+| FX SENDS | 12 HP |
+| DELAY | 18 HP |
+| REVERB | 20 HP |
+| DISTORTION | 17 HP |
+| SATURATION | 17 HP |
+
+* **Signal path.** EJCH (including the looper) and ZED are rendered on separate buses. FX SENDS sets four send levels
+  per engine.
+* **SEND mode (default).** Four parallel aux buses, whose returns are added to the dry mix. For DELAY and REVERB, MIX
+  is the return level. For DISTORTION and SATURATION, MIX blends wet and clean inside the bus. Switching an effect off
+  fades its return over about 40 ms and then clears its buffers, so the tail is never cut off with a click.
+* **INSERT mode.** The full mix runs through DIST → SAT → DLY → REV in series.
+* **DELAY.**
+  - STEREO / PING-PONG / DUAL (right side at 3/4 of the time) / MONO.
+  - TIME in ms, or a synced DIVISION. Time changes glide like tape, but the first block starts at the exact time.
+  - FEEDBACK runs through a LOW CUT / HIGH CUT filter and a soft saturator, so it cannot run away.
+  - MOD DEPTH and RATE in quadrature between left and right, plus M/S WIDTH and MIX.
+* **REVERB.**
+  - An 8-line FDN with energy-preserving Hadamard mixing and a per-line RT60 gain (DECAY 0.2–20 s).
+  - PRE-DELAY, 8-tap EARLY REFLECTIONS, four input-diffusion all-passes (DIFFUSION), SIZE scaling, DAMPING inside the
+    loop.
+  - Two modulated lines to avoid a metallic sound, plus M/S WIDTH, LOW and HIGH CUT on the wet signal, and MIX.
+* **DISTORTION** (4× oversampled): SOFT, HARD, WAVEFOLD, TUBE, FUZZ or RECTIFY. Controls: DRIVE 0–48 dB, TONE (tilt),
+  CHARACTER (shape for each mode), SYMMETRY (bias whose static offset is cancelled, plus a DC blocker), MIX and OUTPUT.
+* **SATURATION** (2× oversampled): DRIVE, WARMTH (low-mid emphasis going in, top roll-off coming out), HARMONICS (added
+  2nd and 3rd), BIAS, TONE, MIX and OUTPUT, with automatic level compensation for drive.
+* **Oversampling.** Elliptic minimum-phase IIR filters with 96 dB rejection, designed by `tools/design_oversampler.py`.
+  The group delay at low frequencies is about 2–3 samples, so the plugin reports no latency to the host.
+* **Presets.** Five factory presets per effect (20 in total) in `plugin/FxPresets.h`. They are applied through the host
+  parameters, so they are undoable and automatable.
+* **CPU.** With all four effects on and every send at 0.5, the load rises from about 19–20 % to about 23–24 % of one
+  core on the reference patch.
+* **Defects found and fixed while testing:**
+  1. The delay's time smoother started from its default value, so the first echo arrived about 100 samples early.
+  2. The fractional read was off by one sample.

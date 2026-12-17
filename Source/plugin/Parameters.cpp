@@ -254,6 +254,67 @@ std::vector<Def> build()
              [] (SynthParams& p) -> int& { return p.looper.source; });
     }
 
+    // ---- Master effects ------------------------------------------------------
+    {
+        juce::StringArray dmodes, dist, divs;
+        for (int i = 0; i < DelayModeCount; ++i) dmodes.add (delayModeName (i));
+        for (int i = 0; i < DistModeCount; ++i) dist.add (distModeName (i));
+        for (int i = 0; i < 12; ++i) divs.add (syncDivisionName (i));
+        B.c ("fx_mode", "FX Routing", { "SEND", "INSERT" }, 0, [] (SynthParams& p) -> int& { return p.fx.mode; });
+        const char* fxn[] { "Delay", "Reverb", "Distortion", "Saturation" };
+        const char* fxi[] { "dly", "rev", "dist", "sat" };
+        for (int k = 0; k < FxCount; ++k)
+        {
+            const size_t i = (size_t) k;
+            const float defs[] { 0.2f, 0.25f, 0.0f, 0.0f };
+            B.f (juce::String ("fxs_e_") + fxi[k], juce::String ("EJCH Send ") + fxn[k], lin (0, 1), defs[k], "", [i] (SynthParams& p) -> float& { return p.fx.sendEjch[i]; });
+            B.f (juce::String ("fxs_z_") + fxi[k], juce::String ("ZED Send ") + fxn[k],  lin (0, 1), defs[k], "", [i] (SynthParams& p) -> float& { return p.fx.sendZed[i]; });
+        }
+        // delay
+        B.b ("dly_on", "Delay On", false, [] (SynthParams& p) -> bool& { return p.fx.delay.on; });
+        B.c ("dly_mode", "Delay Stereo Mode", dmodes, 0, [] (SynthParams& p) -> int& { return p.fx.delay.mode; });
+        B.b ("dly_sync", "Delay Sync", true, [] (SynthParams& p) -> bool& { return p.fx.delay.sync; });
+        B.f ("dly_time", "Delay Time", skew (1.0f, 2000.0f, 300.0f), 375.0f, "ms", [] (SynthParams& p) -> float& { return p.fx.delay.timeMs; });
+        B.c ("dly_div", "Delay Division", divs, 3, [] (SynthParams& p) -> int& { return p.fx.delay.division; });
+        B.f ("dly_fb", "Delay Feedback", lin (0, 1), 0.4f, "", [] (SynthParams& p) -> float& { return p.fx.delay.feedback; });
+        B.f ("dly_mix", "Delay Mix", lin (0, 1), 0.35f, "", [] (SynthParams& p) -> float& { return p.fx.delay.mix; });
+        B.f ("dly_width", "Delay Width", lin (0, 1), 1.0f, "", [] (SynthParams& p) -> float& { return p.fx.delay.width; });
+        B.f ("dly_lowcut", "Delay Low Cut", skew (20.0f, 2000.0f, 200.0f), 120.0f, "Hzf", [] (SynthParams& p) -> float& { return p.fx.delay.lowCut; });
+        B.f ("dly_highcut", "Delay High Cut", skew (800.0f, 20000.0f, 5000.0f), 6500.0f, "Hzf", [] (SynthParams& p) -> float& { return p.fx.delay.highCut; });
+        B.f ("dly_moddepth", "Delay Mod Depth", lin (0, 1), 0.15f, "", [] (SynthParams& p) -> float& { return p.fx.delay.modDepth; });
+        B.f ("dly_modrate", "Delay Mod Rate", skew (0.05f, 8.0f, 1.0f), 0.35f, "Hz", [] (SynthParams& p) -> float& { return p.fx.delay.modRate; });
+        // reverb
+        B.b ("rev_on", "Reverb On", false, [] (SynthParams& p) -> bool& { return p.fx.reverb.on; });
+        B.f ("rev_decay", "Reverb Decay", skew (0.2f, 20.0f, 2.5f), 2.5f, "s", [] (SynthParams& p) -> float& { return p.fx.reverb.decay; });
+        B.f ("rev_predelay", "Reverb Pre-Delay", lin (0, 250), 20.0f, "ms", [] (SynthParams& p) -> float& { return p.fx.reverb.preDelay; });
+        B.f ("rev_size", "Reverb Size", lin (0, 1), 0.6f, "", [] (SynthParams& p) -> float& { return p.fx.reverb.size; });
+        B.f ("rev_damp", "Reverb Damping", lin (0, 1), 0.45f, "", [] (SynthParams& p) -> float& { return p.fx.reverb.damping; });
+        B.f ("rev_diff", "Reverb Diffusion", lin (0, 1), 0.7f, "", [] (SynthParams& p) -> float& { return p.fx.reverb.diffusion; });
+        B.f ("rev_width", "Reverb Width", lin (0, 1), 1.0f, "", [] (SynthParams& p) -> float& { return p.fx.reverb.width; });
+        B.f ("rev_er", "Reverb Early Reflections", lin (0, 1), 0.35f, "", [] (SynthParams& p) -> float& { return p.fx.reverb.early; });
+        B.f ("rev_lowcut", "Reverb Low Cut", skew (20.0f, 1000.0f, 150.0f), 80.0f, "Hzf", [] (SynthParams& p) -> float& { return p.fx.reverb.lowCut; });
+        B.f ("rev_highcut", "Reverb High Cut", skew (1000.0f, 20000.0f, 7000.0f), 12000.0f, "Hzf", [] (SynthParams& p) -> float& { return p.fx.reverb.highCut; });
+        B.f ("rev_mix", "Reverb Mix", lin (0, 1), 0.3f, "", [] (SynthParams& p) -> float& { return p.fx.reverb.mix; });
+        // distortion
+        B.b ("dist_on", "Distortion On", false, [] (SynthParams& p) -> bool& { return p.fx.dist.on; });
+        B.c ("dist_mode", "Distortion Mode", dist, 0, [] (SynthParams& p) -> int& { return p.fx.dist.mode; });
+        B.f ("dist_drive", "Distortion Drive", lin (0, 48, 0.1f), 12.0f, "dB", [] (SynthParams& p) -> float& { return p.fx.dist.drive; });
+        B.f ("dist_tone", "Distortion Tone", lin (-1, 1), 0.0f, "", [] (SynthParams& p) -> float& { return p.fx.dist.tone; });
+        B.f ("dist_char", "Distortion Character", lin (0, 1), 0.5f, "", [] (SynthParams& p) -> float& { return p.fx.dist.character; });
+        B.f ("dist_sym", "Distortion Symmetry", lin (-1, 1), 0.0f, "", [] (SynthParams& p) -> float& { return p.fx.dist.symmetry; });
+        B.f ("dist_mix", "Distortion Mix", lin (0, 1), 1.0f, "", [] (SynthParams& p) -> float& { return p.fx.dist.mix; });
+        B.f ("dist_out", "Distortion Output", lin (-24, 12, 0.1f), -6.0f, "dB", [] (SynthParams& p) -> float& { return p.fx.dist.output; });
+        // saturation
+        B.b ("sat_on", "Saturation On", false, [] (SynthParams& p) -> bool& { return p.fx.sat.on; });
+        B.f ("sat_drive", "Saturation Drive", lin (0, 24, 0.1f), 6.0f, "dB", [] (SynthParams& p) -> float& { return p.fx.sat.drive; });
+        B.f ("sat_warmth", "Saturation Warmth", lin (0, 1), 0.4f, "", [] (SynthParams& p) -> float& { return p.fx.sat.warmth; });
+        B.f ("sat_harm", "Saturation Harmonics", lin (0, 1), 0.3f, "", [] (SynthParams& p) -> float& { return p.fx.sat.harmonics; });
+        B.f ("sat_bias", "Saturation Bias", lin (-1, 1), 0.1f, "", [] (SynthParams& p) -> float& { return p.fx.sat.bias; });
+        B.f ("sat_tone", "Saturation Tone", lin (-1, 1), 0.0f, "", [] (SynthParams& p) -> float& { return p.fx.sat.tone; });
+        B.f ("sat_mix", "Saturation Mix", lin (0, 1), 1.0f, "", [] (SynthParams& p) -> float& { return p.fx.sat.mix; });
+        B.f ("sat_out", "Saturation Output", lin (-24, 12, 0.1f), -3.0f, "dB", [] (SynthParams& p) -> float& { return p.fx.sat.output; });
+    }
+
     // ---- Global ------------------------------------------------------------
     B.f ("g_vol", "Master Volume", lin (0, 1), D.global.masterVolume, "", [] (SynthParams& p) -> float& { return p.global.masterVolume; });
     B.f ("g_bend", "Pitch Bend Range", lin (0, 24, 1), 2.0f, "st", [] (SynthParams& p) -> float& { return p.global.bendRange; });
@@ -289,6 +350,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                         if (unit == "st") return (v > 0 ? "+" : "") + juce::String (v, 2) + " st";
                         if (unit == "x")  return juce::String (v, 2) + "x";
                         if (unit == "Hz") return juce::String (v, 2) + " Hz";
+                        if (unit == "ms") return juce::String (v, v < 10 ? 1 : 0) + " ms";
+                        if (unit == "dB") return (v > 0 ? "+" : "") + juce::String (v, 1) + " dB";
+                        if (unit == "Hzf") return v >= 1000 ? juce::String (v / 1000.0f, 1) + " kHz" : juce::String (v, 0) + " Hz";
                         if (unit == "ct") return (v > 0 ? "+" : "") + juce::String (v, 1) + " ct";
                         return juce::String (v, 3);
                     });

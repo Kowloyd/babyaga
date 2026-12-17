@@ -110,6 +110,8 @@ public:
     void showParameter (const juce::String& name, const juce::String& value);
     juce::ComboBox scale;
     std::function<void (float)> onScale;
+    CapButton fxButton { "FX", Palette::amber };
+    std::function<void()> onFx;
 private:
     void paintDecor (juce::Graphics&) override;
     void timerCallback() override;

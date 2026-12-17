@@ -257,6 +257,9 @@ SystemModule::SystemModule (UiContext& c) : Panel (c, Material::Aluminium, true,
     scale.setTooltip ("Interface scale");
     scale.onChange = [this] { if (onScale) onScale (0.25f + 0.25f * (float) scale.getSelectedId()); };
     addAndMakeVisible (scale);
+    fxButton.setTooltip ("Master effects: delay, reverb, distortion, saturation");
+    fxButton.onClick = [this] { if (onFx) onFx(); };
+    addAndMakeVisible (fxButton);
     startTimerHz (30);
 }
 
@@ -267,6 +270,7 @@ void SystemModule::resized()
     place (*ejchOn, 26, 214, 28); place (*zedOn, (float) getWidth() - 26, 214, 28);
     place (*master, cx(), 212, 46);
     scale.setBounds ((int) cx() - 46, 262, 92, 18);
+    fxButton.setBounds ((int) cx() - 34, 300, 68, 22);
 }
 
 void SystemModule::paintDecor (juce::Graphics& g)

@@ -11,13 +11,16 @@ constexpr int kRowH = 360, kRow1Y = 8, kRow2Y = 392;
 }
 
 BabyagaContent::BabyagaContent (UiContext& c)
-    : system (c), texture (c), hybrid (c), ejchMaster (c), zedMaster (c), perform (c)
+    : system (c), texture (c), hybrid (c), ejchMaster (c), zedMaster (c), perform (c), fxPanel (c)
 {
     addAndMakeVisible (system);
     for (int i = 0; i < 6; ++i) { em[(size_t) i] = std::make_unique<EmModuleTile> (c, i); addAndMakeVisible (*em[(size_t) i]); }
     addAndMakeVisible (texture); addAndMakeVisible (hybrid); addAndMakeVisible (ejchMaster);
     for (int i = 0; i < 3; ++i) { zed[(size_t) i] = std::make_unique<ZedModulePanel> (c, i); addAndMakeVisible (*zed[(size_t) i]); }
     addAndMakeVisible (zedMaster); addAndMakeVisible (perform);
+    addChildComponent (fxPanel);                                   // hidden until FX is pressed
+    system.onFx = [this] { fxPanel.setVisible (true); fxPanel.toFront (true); };
+    fxPanel.onClose = [this] { fxPanel.setVisible (false); };
     setSize (BabyagaEditor::kW, BabyagaEditor::kH);
 }
 
@@ -38,6 +41,7 @@ void BabyagaContent::resized()
     rack ({ &system, em[0].get(), em[1].get(), em[2].get(), em[3].get(), em[4].get(), em[5].get(), &texture, &hybrid, &ejchMaster }, kRow1Y);
     // Row 2 · ENGINE TWO · ZED + perform   20 + 20 + 20 + 12 + 12 = 84 HP
     rack ({ zed[0].get(), zed[1].get(), zed[2].get(), &zedMaster, &perform }, kRow2Y);
+    fxPanel.setBounds (getLocalBounds());
 }
 
 void BabyagaContent::paint (juce::Graphics& g)

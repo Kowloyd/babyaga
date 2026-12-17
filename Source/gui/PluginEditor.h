@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "IndustrialLookAndFeel.h"
 #include "Panels.h"
+#include "FxPanel.h"
 
 /** Fixed 1100×760 design surface: a two-row, 84 HP Eurorack case. Scaled as a
     whole (50 %–150 %) so layout, logo and typography never distort. */
@@ -22,6 +23,7 @@ private:
     std::array<std::unique_ptr<bby::ui::ZedModulePanel>, 3> zed;
     bby::ui::ZedMasterPanel zedMaster;
     bby::ui::PerformModule perform;
+    bby::ui::FxPanel fxPanel;
     /** Lays modules side by side from their HP widths. */
     static void rack (std::initializer_list<bby::ui::Panel*>, int y);
 };

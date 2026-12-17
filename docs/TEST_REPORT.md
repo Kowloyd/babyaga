@@ -163,3 +163,28 @@ ALL ZED TESTS PASSED — 0 failure(s)
 ```
 
 CPU, identical fixed patch (all modules on, 10 held notes per pool, flush-to-zero as in the plugin): v0.6 18.9–20.3 % · v0.7 19.1–20.0 % of one core.
+
+## Master effects tests (v0.8)
+
+```
+DELAY
+  synced 1/4 → echo exactly one beat later           OK   at +24000
+  feedback 0.5 → second repeat ≈ half              OK   0.42
+  PING-PONG alternates L → R                         OK   L1 18.26 R1 0.00 L2 0.00 R2 4.99
+REVERB
+  RT60 follows DECAY (2.0 s)                           OK   1.82 s
+  stereo tail is decorrelated (|corr| < 0.3)           OK   -0.19
+  20 s decay, size 1, full diffusion: stable           OK   peak 1.15 late rms 0.03
+DISTORTION / SATURATION
+  4× oversampling: aliasing below −60 dBc           OK   -87.44 dBc (no oversampling: -61.00 dBc)
+  oversampling improves aliasing by > 25 dB            OK   26.44 dB
+  6 modes, max drive + full symmetry: finite, DC removed OK   SOFT dc -0.00  HARD dc -0.00  WAVE dc 0.00  TUBE dc -0.00  FUZZ dc -0.00  RECT dc 0.00  
+  HARMONICS + BIAS raise the 2nd harmonic              OK   -148.45 → -26.25 dBc
+  MIX 0 is transparent                                 OK   0.00 µ
+  oversampled path latency at 200 Hz ≤ 3 samples     OK   3 samples
+SENDS / RACK
+  EJCH send → reverb tail after note-off             OK   1.87m vs 0.00m
+  oversized host blocks are chunked safely             OK   max diff 0.00m
+
+ALL FX TESTS PASSED — 0 failure(s)
+```

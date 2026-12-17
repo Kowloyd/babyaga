@@ -6,6 +6,7 @@
 #include "core/Envelope.h"
 #include "core/Arpeggiator.h"
 #include "ejch/MatrixLooper.h"
+#include "fx/FxRack.h"
 #include <array>
 
 namespace bby
@@ -167,5 +168,6 @@ struct SynthParams
     std::array<ArpParams, kNumZedModules> zedArp;
     bool             zedArpLink = false;    // DURMITOR arp drives all three (shared settings + phase)
     LooperParams     looper;
+    FxParams         fx;
 };
 } // namespace bby

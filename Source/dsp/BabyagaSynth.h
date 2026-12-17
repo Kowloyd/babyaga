@@ -6,6 +6,7 @@
 #include "SynthParams.h"
 #include "ejch/EjchEngine.h"
 #include "zed/ZedEngine.h"
+#include "fx/FxRack.h"
 #include <vector>
 
 namespace bby
@@ -34,7 +35,10 @@ public:
     {
         sr = sampleRate;
         ejch.prepare (sampleRate); zed.prepare (sampleRate);
-        scratchL.assign ((size_t) maxBlock, 0.0f); scratchR.assign ((size_t) maxBlock, 0.0f);
+        capacity = std::max (1, maxBlock);
+        for (auto* v : { &scratchL, &scratchR, &engL, &engR, &zedL, &zedR }) v->assign ((size_t) capacity, 0.0f);
+        fx.prepare (sampleRate, capacity);
+        chunkEv.reserve (1024);
         limEnv = 0.0f;
         limRelease = std::exp (-1.0f / (0.12f * (float) sampleRate));
         outDcL.prepare (sampleRate); outDcR.prepare (sampleRate);
@@ -60,7 +64,31 @@ public:
     void process (float* outL, float* outR, int n, const Transport& t,
                   const MidiEvent* ev, int numEv, std::vector<OutMidiEvent>* midiOut = nullptr)
     {
+        if (n <= capacity) { processChunk (outL, outR, n, t, ev, numEv, midiOut); return; }
+        // host block larger than announced: process in capacity-sized chunks (no allocation)
+        int e = 0;
+        for (int start = 0; start < n; start += capacity)
+        {
+            const int len = std::min (capacity, n - start);
+            chunkEv.clear();
+            while (e < numEv && ev[e].sampleOffset < start + len)
+            {
+                MidiEvent m = ev[e++]; m.sampleOffset = std::max (0, m.sampleOffset - start);
+                if (chunkEv.size() < chunkEv.capacity()) chunkEv.push_back (m);
+            }
+            Transport tc = t; tc.ppqAtStart = t.ppqAtStart + t.ppqPerSample() * start;
+            const size_t before = midiOut ? midiOut->size() : 0;
+            processChunk (outL + start, outR + start, len, tc, chunkEv.data(), (int) chunkEv.size(), midiOut);
+            if (midiOut) for (size_t k = before; k < midiOut->size(); ++k) (*midiOut)[k].sampleOffset += start;
+        }
+    }
+
+private:
+    void processChunk (float* outL, float* outR, int n, const Transport& t,
+                       const MidiEvent* ev, int numEv, std::vector<OutMidiEvent>* midiOut)
+    {
         std::fill (outL, outL + n, 0.0f); std::fill (outR, outR + n, 0.0f);
+        for (auto* v : { &engL, &engR, &zedL, &zedR }) std::fill (v->begin(), v->begin() + n, 0.0f);
         const int nTap = std::min (n, (int) scratchL.size());
         std::fill (scratchL.begin(), scratchL.begin() + nTap, 0.0f); std::fill (scratchR.begin(), scratchR.begin() + nTap, 0.0f);
         tapOffset = 0;
@@ -73,13 +101,16 @@ public:
             while (e < numR && routed[(size_t) e].sampleOffset <= pos) handle (routed[(size_t) e++]);
             const int next = e < numR ? std::min (n, std::max (pos + 1, routed[(size_t) e].sampleOffset)) : n;
             tapOffset = pos;
-            renderSegment (outL + pos, outR + pos, next - pos, t, t.ppqAtStart + t.ppqPerSample() * pos);
+            renderSegment (pos, next - pos, t, t.ppqAtStart + t.ppqPerSample() * pos);
             pos = next;
         }
         while (e < numR) handle (routed[(size_t) e++]);
 
         // Matrix Looper: records the tapped EJCH sources, plays back into the output (never into its own input)
-        if (params.global.ejchOn && n <= nTap) looper.process (scratchL.data(), scratchR.data(), outL, outR, n, t);
+        if (params.global.ejchOn && n <= nTap) looper.process (scratchL.data(), scratchR.data(), engL.data(), engR.data(), n, t);
+
+        // master effects: EJCH and ZED buses → sends / insert chain → out
+        fx.process (engL.data(), engR.data(), zedL.data(), zedR.data(), outL, outR, n, params.fx, t.bpm);
 
         // self-oscillator MIDI OUT (note changes reported at block start)
         if (midiOut && params.ejch.selfOsc && params.ejch.selfMidiOut)
@@ -109,6 +140,7 @@ public:
         }
     }
 
+public:
     int activeVoices() const { return ejch.activeVoices() + zed.activeVoices(); }
     float zedModuleLevel (int i) const { return zed.moduleLevel (i); }
 
@@ -256,16 +288,17 @@ private:
         }
     }
 
-    void renderSegment (float* L, float* R, int n, const Transport& t, double ppq)
+    void renderSegment (int pos, int n, const Transport& t, double ppq)
     {
         if (n <= 0) return;
         if (params.global.ejchOn)
         {
             const bool tap = params.looper.on && tapOffset + n <= (int) scratchL.size();
-            ejch.render (L, R, n, t, ppq, tap ? scratchL.data() + tapOffset : nullptr, tap ? scratchR.data() + tapOffset : nullptr,
+            ejch.render (engL.data() + pos, engR.data() + pos, n, t, ppq,
+                         tap ? scratchL.data() + tapOffset : nullptr, tap ? scratchR.data() + tapOffset : nullptr,
                          arpTargetMask (params.looper.source));
         }
-        if (params.global.zedOn)  zed.render (L, R, n, t, ppq);
+        if (params.global.zedOn) zed.render (zedL.data() + pos, zedR.data() + pos, n, t, ppq);
     }
 
     double sr = 48000.0;
@@ -281,7 +314,10 @@ public:
     const MatrixLooper& getLooper() const { return looper; }
     const ZedEngine& getZed() const { return zed; }
 private:
-    std::vector<float> scratchL, scratchR;
+    std::vector<float> scratchL, scratchR, engL, engR, zedL, zedR;
+    std::vector<MidiEvent> chunkEv;
+    FxRack fx;
+    int capacity = 512;
     float bend = 0.0f, modWheel = 0.0f;
     float limEnv = 0.0f, limRelease = 0.999f;
     DcBlock outDcL, outDcR;
