@@ -4,56 +4,63 @@
 using namespace bby::ui;
 
 // ================================================================ Content
-BabyagaContent::BabyagaContent (UiContext& c)
-    : header (c), footer (c), texture (c), hybrid (c), ejchMaster (c), zedMaster (c)
+namespace
 {
-    addAndMakeVisible (header); addAndMakeVisible (footer);
+constexpr float kCaseSide = 14.0f, kHp = (1100.0f - 2.0f * kCaseSide) / 84.0f;   // 84 HP per row
+constexpr int kRowH = 360, kRow1Y = 8, kRow2Y = 392;
+}
+
+BabyagaContent::BabyagaContent (UiContext& c)
+    : system (c), texture (c), hybrid (c), ejchMaster (c), zedMaster (c), perform (c)
+{
+    addAndMakeVisible (system);
     for (int i = 0; i < 6; ++i) { em[(size_t) i] = std::make_unique<EmModuleTile> (c, i); addAndMakeVisible (*em[(size_t) i]); }
     addAndMakeVisible (texture); addAndMakeVisible (hybrid); addAndMakeVisible (ejchMaster);
     for (int i = 0; i < 3; ++i) { zed[(size_t) i] = std::make_unique<ZedModulePanel> (c, i); addAndMakeVisible (*zed[(size_t) i]); }
-    addAndMakeVisible (zedMaster);
+    addAndMakeVisible (zedMaster); addAndMakeVisible (perform);
     setSize (BabyagaEditor::kW, BabyagaEditor::kH);
+}
+
+void BabyagaContent::rack (std::initializer_list<Panel*> modules, int y)
+{
+    float x = kCaseSide;
+    for (auto* m : modules)
+    {
+        const float w = kHp * (float) m->widthHp();
+        m->setBounds (juce::Rectangle<float> (x, (float) y, w - 1.0f, (float) kRowH).toNearestInt());   // 1 px seam between panels
+        x += w;
+    }
 }
 
 void BabyagaContent::resized()
 {
-    header.setBounds (0, 0, 1100, 58);
-    // ---- ENGINE ONE · EJCH (upper) ----
-    for (int i = 0; i < 6; ++i) em[(size_t) i]->setBounds (16 + (i % 3) * 178, 88 + (i / 3) * 163, 172, 157);
-    texture.setBounds (552, 88, 178, 320);
-    hybrid.setBounds (736, 88, 178, 320);
-    ejchMaster.setBounds (920, 88, 164, 320);
-    // ---- ENGINE TWO · ZED (lower) ----
-    for (int i = 0; i < 3; ++i) zed[(size_t) i]->setBounds (16 + i * 286, 450, 280, 254);
-    zedMaster.setBounds (876, 450, 208, 254);
-    footer.setBounds (0, 714, 1100, 46);
+    // Row 1 · ENGINE ONE · EJCH            12 + 6×7 + 10 + 10 + 10 = 84 HP
+    rack ({ &system, em[0].get(), em[1].get(), em[2].get(), em[3].get(), em[4].get(), em[5].get(), &texture, &hybrid, &ejchMaster }, kRow1Y);
+    // Row 2 · ENGINE TWO · ZED + perform   18 + 18 + 18 + 14 + 16 = 84 HP
+    rack ({ zed[0].get(), zed[1].get(), zed[2].get(), &zedMaster, &perform }, kRow2Y);
 }
 
 void BabyagaContent::paint (juce::Graphics& g)
 {
-    // chassis: brushed aluminium with relief
-    Draw::plate (g, getLocalBounds().toFloat(), Material::Aluminium, false, 0.0f);
-    // section bays: recessed anthracite trays that the plates are screwed into
-    for (auto r : { juce::Rectangle<float> (8, 62, 1084, 352), juce::Rectangle<float> (8, 420, 1084, 290) })
+    const auto b = getLocalBounds().toFloat();
+    // powder-coated case shell
+    juce::ColourGradient shell (Palette::graphite.brighter (0.15f), 0, 0, Palette::bezel, 0, b.getBottom(), false);
+    g.setGradientFill (shell); g.fillRect (b);
+    // brushed side cheeks with tread relief and corner screws
+    for (auto side : { juce::Rectangle<float> (0, 0, kCaseSide, b.getHeight()), juce::Rectangle<float> (b.getRight() - kCaseSide, 0, kCaseSide, b.getHeight()) })
     {
-        g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (r.expanded (1.0f), 5.0f);
-        juce::ColourGradient tray (Palette::anthraciteWarm.darker (0.3f), r.getX(), r.getY(), Palette::graphite.darker (0.5f), r.getX(), r.getBottom(), false);
-        g.setGradientFill (tray); g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.35f));
-        g.drawLine (r.getX() + 4, r.getBottom() + 0.5f, r.getRight() - 4, r.getBottom() + 0.5f, 1.0f);   // lit lower lip
-        juce::ColourGradient inner (juce::Colours::black.withAlpha (0.6f), r.getX(), r.getY(), juce::Colours::transparentBlack, r.getX(), r.getY() + 10.0f, false);
-        g.setGradientFill (inner); g.fillRoundedRectangle (r, 4.0f);
+        Draw::plate (g, side, Material::Aluminium, false, 0.0f);
+        Draw::reliefTread (g, side, 0.09f);
+        Draw::screw (g, { side.getCentreX(), 20 }, 3.4f);
+        Draw::screw (g, { side.getCentreX(), b.getBottom() - 20 }, 3.4f);
+        Draw::screw (g, { side.getCentreX(), (float) kRow2Y - 12 }, 3.4f);
     }
-    // engine placards (photo 1 "RADIATION")
-    Draw::placard (g, { 16, 66, 250, 18 }, "ENGINE ONE  ·  EJCH", 12.5f);
-    Draw::engraved (g, "ELECTROMAGNETIC SOURCES  ·  TEXTURE  ·  HYBRID PHYSICAL MODEL", { 276, 66, 600, 18 }, false, 8.6f, juce::Justification::centredLeft);
-    Draw::placard (g, { 16, 426, 250, 18 }, "ENGINE TWO  ·  ZED", 12.5f);
-    Draw::engraved (g, "SIX OSCILLATORS  ·  THREE MODULES", { 276, 426, 600, 18 }, false, 8.6f, juce::Justification::centredLeft);
-    // rack serial plates (detail from photo 1: "CD118-56421")
-    g.setFont (Fonts::medium (6.5f).withExtraKerningFactor (0.12f));
-    g.setColour (Palette::engraveLight.withAlpha (0.45f));
-    g.drawText ("BBY-EJ-5106", juce::Rectangle<float> (980, 68, 100, 14), juce::Justification::centredRight, false);
-    g.drawText ("BBY-ZD-5107", juce::Rectangle<float> (980, 428, 100, 14), juce::Justification::centredRight, false);
+    // rails: the panels cover them; the pair between the rows stays visible
+    const float x0 = kCaseSide, x1 = b.getRight() - kCaseSide;
+    Draw::rail (g, { x0, (float) kRow1Y + kRowH, x1 - x0, 12.0f });
+    Draw::rail (g, { x0, (float) kRow2Y - 12, x1 - x0, 12.0f });
+    Draw::rail (g, { x0, 0, x1 - x0, (float) kRow1Y });
+    Draw::rail (g, { x0, (float) kRow2Y + kRowH, x1 - x0, b.getBottom() - (float) (kRow2Y + kRowH) });
 }
 
 // ================================================================= Editor
@@ -62,13 +69,13 @@ BabyagaEditor::BabyagaEditor (BabyagaProcessor& p)
       ctx { p, p.apvts, nullptr },
       content (ctx)
 {
-    ctx.onTouch = [this] (const juce::String& n, const juce::String& v) { content.header.showParameter (n, v); };
+    ctx.onTouch = [this] (const juce::String& n, const juce::String& v) { content.system.showParameter (n, v); };
     setLookAndFeel (&lnf);
     addAndMakeVisible (content);
 
     const float saved = (float) proc.apvts.state.getProperty ("uiScale", 1.0);
-    content.header.onScale = [this] (float s) { applyScale (s); };
-    content.header.scale.setSelectedId (juce::jlimit (1, 5, (int) std::lround ((saved - 0.25f) / 0.25f)), juce::dontSendNotification);
+    content.system.onScale = [this] (float s) { applyScale (s); };
+    content.system.scale.setSelectedId (juce::jlimit (1, 5, (int) std::lround ((saved - 0.25f) / 0.25f)), juce::dontSendNotification);
 
     setResizable (true, true);
     setResizeLimits (kW / 2, kH / 2, kW * 3 / 2, kH * 3 / 2);

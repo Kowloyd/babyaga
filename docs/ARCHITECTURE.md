@@ -48,7 +48,7 @@ independent L/R filter states, stereo chorus.
 | Ribbon (pitch / glide / filter / modulation / morph) | `BabyagaSynth.h` |
 | Intelligent RANDOM (per module, per engine, global) | `dsp/Randomizer.h`, `PluginProcessor::randomize` |
 | Parameters / state save | `plugin/Parameters.*`, `PluginProcessor.cpp` |
-| GUI | `gui/*` |
+| GUI (two-row 84 HP Eurorack case) | `gui/*` |
 
 ### The 25 EM source models
 
@@ -111,7 +111,7 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | Ribbon controller (5 targets) | ✅ implemented |
 | RANDOM per module / per engine / global, level-safe | ✅ implemented + stress-tested (100 patches) |
 | Output safety (DC block, limiter, NaN guard) | ✅ implemented + tested |
-| Main GUI: industrial look, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
+| Main GUI: Eurorack case, 2 × 84 HP rows, industrial faceplates, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
 | EJCH arpeggiator, ZED arpeggiators ×3 | ⏳ Phase 4/5 |
 | Matrix looper | ⏳ Phase 3b |
 | FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
@@ -121,3 +121,18 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 
 No control appears in the GUI before its DSP exists. That is why FX, PATCH, MPE, SPLIT, EDIT, arpeggiators and the
 looper are not shown yet.
+
+## 7. GUI layout — Eurorack case (v0.3)
+
+Every function sits on a Eurorack-style faceplate. The faceplates are arranged in a two-row, 84 HP case with brushed side
+cheeks and visible rails between the rows.
+
+| Row | Modules (width in HP) |
+|---|---|
+| 1 · EJCH | SYSTEM 12 · EM 1–6 7 each · TEXTURE 10 · HYBRID PM 10 · EJCH MASTER 10 |
+| 2 · ZED | PEAK 18 · PROPHET 18 · JUNO 18 · ZED MASTER 14 · PERFORM 16 |
+
+SYSTEM (top left) carries the BABYAGA logo, the status display, the output meter, the engine switches, MASTER and UI
+SCALE. PERFORM (bottom right) carries the vertical ribbon, ribbon target, bend range, GLOBAL RANDOM and the fiftyONE³
+mark. No patch jacks are drawn, because routing is not patchable yet. Jacks will appear only once the Patch Matrix
+(Phase 5) makes them functional.

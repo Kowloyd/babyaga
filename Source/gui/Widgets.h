@@ -12,6 +12,11 @@ namespace Draw
 {
     /** Raised, screwed-on metal plate with brushed grain and bevelled relief. */
     void plate (juce::Graphics&, juce::Rectangle<float>, Material, bool screws = true, float corner = 3.0f);
+    /** Eurorack faceplate: brushed panel, square edges, oval mounting slots with screws on the rails
+        (two slots for narrow modules, four from 10 HP up), small maker mark at the bottom. */
+    void faceplate (juce::Graphics&, juce::Rectangle<float>, Material, bool onLight, bool makerMark = true);
+    /** Horizontal Eurorack rail (extruded aluminium with threaded-strip channel). */
+    void rail (juce::Graphics&, juce::Rectangle<float>);
     /** Recessed well (for displays, ribbon, meters). */
     void well (juce::Graphics&, juce::Rectangle<float>, float corner = 3.0f);
     /** Raised diamond-tread relief pattern (subtle, for chassis bands). */
@@ -70,7 +75,7 @@ private:
 class RibbonSlider : public juce::Slider
 {
 public:
-    RibbonSlider();
+    explicit RibbonSlider (bool vertical = false);
     bool springBack = true;
     void mouseUp (const juce::MouseEvent&) override;
     void paint (juce::Graphics&) override;

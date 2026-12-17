@@ -117,6 +117,63 @@ void plate (juce::Graphics& g, juce::Rectangle<float> r, Material m, bool screws
     }
 }
 
+void faceplate (juce::Graphics& g, juce::Rectangle<float> r, Material m, bool onLight, bool makerMark)
+{
+    // panel edge shadow onto the neighbouring module / rail
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillRect (r.translated (1.0f, 1.0f));
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (r.toNearestInt());
+        g.setFillType (juce::FillType (brushedTile (m), juce::AffineTransform::scale (0.5f).translated (r.getX(), r.getY())));
+        g.fillRect (r);
+        juce::ColourGradient sheen (juce::Colours::white.withAlpha (m == Material::Aluminium ? 0.16f : 0.07f), r.getX(), r.getY(),
+                                    juce::Colours::black.withAlpha (0.14f), r.getRight(), r.getBottom(), false);
+        sheen.addColour (0.45, juce::Colours::transparentWhite);
+        g.setGradientFill (sheen); g.fillRect (r);
+    }
+    // milled edges
+    g.setColour (juce::Colours::white.withAlpha (m == Material::Aluminium ? 0.5f : 0.2f));
+    g.drawLine (r.getX() + 0.5f, r.getY(), r.getX() + 0.5f, r.getBottom(), 1.0f);
+    g.drawLine (r.getX(), r.getY() + 0.5f, r.getRight(), r.getY() + 0.5f, 1.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawLine (r.getRight() - 0.5f, r.getY(), r.getRight() - 0.5f, r.getBottom(), 1.0f);
+    g.drawLine (r.getX(), r.getBottom() - 0.5f, r.getRight(), r.getBottom() - 0.5f, 1.0f);
+
+    // oval mounting slots: 7.5 px from top/bottom, one HP in from the left (and right on wide panels)
+    auto slot = [&] (float cx, float cy)
+    {
+        auto s = juce::Rectangle<float> (cx - 5.0f, cy - 3.2f, 10.0f, 6.4f);
+        g.setColour (juce::Colour (0xff0B0B0B)); g.fillRoundedRectangle (s, 3.2f);
+        g.setColour (juce::Colours::white.withAlpha (0.18f)); g.drawRoundedRectangle (s.translated (0, 0.6f), 3.2f, 0.6f);
+        screw (g, { cx - 1.0f, cy }, 3.0f);
+    };
+    const float y0 = r.getY() + 7.5f, y1 = r.getBottom() - 7.5f;
+    slot (r.getX() + 11.0f, y0); slot (r.getX() + 11.0f, y1);
+    if (r.getWidth() >= 120.0f) { slot (r.getRight() - 11.0f, y0); slot (r.getRight() - 11.0f, y1); }
+
+    if (! makerMark) return;
+    // maker mark
+    g.setFont (Fonts::semiBold (7.0f).withExtraKerningFactor (0.2f));
+    g.setColour ((onLight ? Palette::engraveDark : Palette::engraveLight).withAlpha (0.55f));
+    g.drawText (juce::String::fromUTF8 ("fiftyONE\xc2\xb3"), juce::Rectangle<float> (r.getX(), r.getBottom() - 26.0f, r.getWidth(), 9.0f),
+                juce::Justification::centred, false);
+}
+
+void rail (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    juce::ColourGradient body (Palette::alu, r.getX(), r.getY(), Palette::aluDeep, r.getX(), r.getBottom(), false);
+    body.addColour (0.35, Palette::aluMid);
+    body.addColour (0.5, Palette::aluShade.darker (0.3f));   // threaded-strip channel
+    body.addColour (0.65, Palette::aluMid);
+    g.setGradientFill (body); g.fillRect (r);
+    auto ch = r.withSizeKeepingCentre (r.getWidth(), r.getHeight() * 0.22f);
+    g.setColour (juce::Colour (0xff1A1A19)); g.fillRect (ch);
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    for (float x = r.getX(); x < r.getRight(); x += 3.0f) g.drawVerticalLine ((int) x, ch.getY(), ch.getBottom());
+    g.setColour (juce::Colours::black.withAlpha (0.5f)); g.drawHorizontalLine ((int) r.getBottom() - 1, r.getX(), r.getRight());
+}
+
 void well (juce::Graphics& g, juce::Rectangle<float> r, float corner)
 {
     g.setColour (Palette::bezel);
@@ -397,7 +454,7 @@ void CapButton::paintButton (juce::Graphics& g, bool over, bool down)
 }
 
 // ======================================================== RibbonSlider ===
-RibbonSlider::RibbonSlider() : juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
+RibbonSlider::RibbonSlider (bool vertical) : juce::Slider (vertical ? juce::Slider::LinearVertical : juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
 {
     setSliderSnapsToMousePosition (true);
     setVelocityBasedMode (false);
@@ -412,25 +469,33 @@ void RibbonSlider::mouseUp (const juce::MouseEvent& e)
 void RibbonSlider::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
+    const bool vert = isVertical();
     Draw::well (g, r, 3.0f);
-    auto strip = r.reduced (4.0f, 5.0f);
+    auto strip = vert ? r.reduced (6.0f, 5.0f) : r.reduced (5.0f, 6.0f);
     // conductive ribbon: dark ribbed rubber
     g.setColour (juce::Colour (0xff141414)); g.fillRoundedRectangle (strip, 2.0f);
     g.setColour (juce::Colours::white.withAlpha (0.05f));
-    for (float x = strip.getX() + 3.0f; x < strip.getRight(); x += 4.0f) g.drawVerticalLine ((int) x, strip.getY() + 1, strip.getBottom() - 1);
-    // centre detent and scale
+    if (vert) for (float y = strip.getY() + 3.0f; y < strip.getBottom(); y += 4.0f) g.drawHorizontalLine ((int) y, strip.getX() + 1, strip.getRight() - 1);
+    else      for (float x = strip.getX() + 3.0f; x < strip.getRight(); x += 4.0f) g.drawVerticalLine ((int) x, strip.getY() + 1, strip.getBottom() - 1);
+
+    const float len = vert ? strip.getHeight() : strip.getWidth();
+    auto along = [&] (float t) { return vert ? strip.getBottom() - len * t : strip.getX() + len * t; };
+    // scale ticks with centre detent
     for (int i = 0; i <= 24; ++i)
     {
-        const float x = strip.getX() + strip.getWidth() * (float) i / 24.0f;
+        const float p = along ((float) i / 24.0f), l = i % 6 == 0 ? 4.0f : 2.5f;
         g.setColour (Palette::engraveLight.withAlpha (i == 12 ? 0.7f : (i % 6 == 0 ? 0.4f : 0.18f)));
-        g.drawLine (x, strip.getBottom() + 1.0f, x, strip.getBottom() + (i % 6 == 0 ? 4.0f : 2.5f), 0.6f);
+        if (vert) g.drawLine (strip.getRight() + 1.0f, p, strip.getRight() + l, p, 0.6f);
+        else      g.drawLine (p, strip.getBottom() + 1.0f, p, strip.getBottom() + l, 0.6f);
     }
-    // finger position: amber glow line
-    const float pos = strip.getX() + strip.getWidth() * (float) valueToProportionOfLength (getValue());
-    const float cx = strip.getX() + strip.getWidth() * 0.5f;
+    // finger position: amber glow
+    const float pos = along ((float) valueToProportionOfLength (getValue())), mid = along (0.5f);
+    const float a = juce::jmin (pos, mid), b = juce::jmax (pos, mid);
     g.setColour (Palette::amber.withAlpha (0.10f));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (pos, cx), strip.getY() + 2, juce::jmax (pos, cx), strip.getBottom() - 2));
-    g.setColour (Palette::amberGlow.withAlpha (0.25f)); g.fillRect (pos - 3.5f, strip.getY(), 7.0f, strip.getHeight());
-    g.setColour (Palette::amberGlow); g.fillRect (pos - 1.0f, strip.getY(), 2.0f, strip.getHeight());
+    if (vert) g.fillRect (strip.getX() + 2, a, strip.getWidth() - 4, b - a); else g.fillRect (a, strip.getY() + 2, b - a, strip.getHeight() - 4);
+    g.setColour (Palette::amberGlow.withAlpha (0.25f));
+    if (vert) g.fillRect (strip.getX(), pos - 3.5f, strip.getWidth(), 7.0f); else g.fillRect (pos - 3.5f, strip.getY(), 7.0f, strip.getHeight());
+    g.setColour (Palette::amberGlow);
+    if (vert) g.fillRect (strip.getX(), pos - 1.0f, strip.getWidth(), 2.0f); else g.fillRect (pos - 1.0f, strip.getY(), 2.0f, strip.getHeight());
 }
 } // namespace bby::ui

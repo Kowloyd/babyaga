@@ -1,8 +1,12 @@
 // BABYAGA — Panels.h
-// Every panel of the main window. Each visible control is attached to a
-// host-automatable parameter (APVTS attachment) or triggers a real action
-// (RANDOM). Layout is in unscaled 1100×760 "design pixels"; the editor
-// scales the whole content with an AffineTransform (50 %–150 %).
+// Every module of the main window, laid out as Eurorack faceplates in a
+// two-row 84 HP case. Each visible control is attached to a host-automatable
+// parameter (APVTS attachment) or triggers a real action (RANDOM).
+// Layout is in unscaled 1100×760 "design pixels"; the editor scales the
+// whole content with an AffineTransform (50 %–150 %).
+//
+//  Row 1 (ENGINE ONE · EJCH):  SYSTEM 12HP · EM 1–6 7HP · TEXTURE 10HP · HYBRID 10HP · EJCH MASTER 10HP
+//  Row 2 (ENGINE TWO · ZED):   PEAK 18HP · PROPHET 18HP · JUNO 18HP · ZED MASTER 14HP · PERFORM 16HP
 #pragma once
 #include <JuceHeader.h>
 #include "Widgets.h"
@@ -17,12 +21,13 @@ struct UiContext
     std::function<void (const juce::String& name, const juce::String& value)> onTouch;
 };
 
-/** Base: owns controls + attachments, draws its plate and engraved captions. */
+/** Base: owns controls + attachments, draws its faceplate and engraved captions. */
 class Panel : public juce::Component
 {
 public:
-    Panel (UiContext& c, Material m, bool onLight) : ctx (c), material (m), light (onLight) {}
+    Panel (UiContext& c, Material m, bool onLight, int widthHp) : ctx (c), material (m), light (onLight), hp (widthHp) {}
     void paint (juce::Graphics&) override;
+    int widthHp() const { return hp; }
 
 protected:
     juce::Slider& knob (const juce::String& paramId, const juce::String& caption, bool bakelite = false);
@@ -30,15 +35,23 @@ protected:
     juce::ComboBox& combo (const juce::String& paramId);
     CapButton& randomButton (params::Section s, juce::Colour ring = Palette::zoneRed);
 
-    /** Place a knob centred at (cx, cy) with diameter d; caption is drawn underneath. */
+    /** Place a component centred at (cx, cy) with diameter d; knob captions are drawn underneath. */
     static void place (juce::Component& c, float cx, float cy, float d);
+    /** x-centre of column i of n equal columns. */
+    float col (int i, int n) const { return (float) getWidth() * ((float) i + 0.5f) / (float) n; }
+    float cx() const { return (float) getWidth() * 0.5f; }
+
     virtual void paintPlate (juce::Graphics&);
     virtual void paintDecor (juce::Graphics&) {}
-    void title (juce::Graphics&, const juce::String&, juce::Rectangle<float>, float h = 10.5f);
+    /** Module name engraved at the top of the faceplate. */
+    void title (juce::Graphics&, const juce::String&, float y = 13.0f, float h = 12.5f);
+    void divider (juce::Graphics&, float y, const juce::String& text);
 
     UiContext& ctx;
     Material material;
     bool light;
+    int hp;
+    bool makerMark = true;
     juce::OwnedArray<juce::Slider> sliders;
     juce::OwnedArray<juce::ToggleButton> toggles;
     juce::OwnedArray<juce::ComboBox> combos;
@@ -49,6 +62,27 @@ protected:
     std::map<juce::Component*, juce::String> captions;
 };
 
+/** SYSTEM 12HP — logo, status display, output meter, engine switches, master, UI scale. */
+class SystemModule : public Panel, private juce::Timer
+{
+public:
+    explicit SystemModule (UiContext&);
+    void resized() override;
+    void showParameter (const juce::String& name, const juce::String& value);
+    juce::ComboBox scale;
+    std::function<void (float)> onScale;
+private:
+    void paintDecor (juce::Graphics&) override;
+    void timerCallback() override;
+    MatrixDisplay display;
+    AnalogMeter outMeter { "OUTPUT" };
+    juce::ToggleButton *ejchOn {}, *zedOn {};
+    juce::Slider* master {};
+    juce::String lastName = "BABYAGA", lastValue = "READY";
+    int touchHold = 0;
+};
+
+/** EM 1–6, 7HP each. */
 class EmModuleTile : public Panel, private juce::Timer
 {
 public:
@@ -111,7 +145,6 @@ class ZedModulePanel : public Panel, private juce::Timer
 public:
     ZedModulePanel (UiContext&, int index);
     void resized() override;
-    void paint (juce::Graphics&) override;
 private:
     void paintDecor (juce::Graphics&) override;
     void timerCallback() override;
@@ -138,35 +171,15 @@ private:
     CapButton* rnd {};
 };
 
-class HeaderBar : public Panel, private juce::Timer
+/** PERFORM 16HP — vertical ribbon, ribbon target, bend range, GLOBAL RANDOM, fiftyONE³ mark. */
+class PerformModule : public Panel
 {
 public:
-    explicit HeaderBar (UiContext&);
-    void resized() override;
-    void showParameter (const juce::String& name, const juce::String& value);
-    juce::ComboBox scale;
-    std::function<void (float)> onScale;
-private:
-    void paintPlate (juce::Graphics&) override;
-    void paintDecor (juce::Graphics&) override;
-    void timerCallback() override;
-    MatrixDisplay display;
-    AnalogMeter outMeter { "OUTPUT" };
-    juce::ToggleButton *ejchOn {}, *zedOn {};
-    juce::Slider* master {};
-    juce::String lastName = "BABYAGA", lastValue = "READY";
-    int touchHold = 0;
-};
-
-class FooterBar : public Panel
-{
-public:
-    explicit FooterBar (UiContext&);
+    explicit PerformModule (UiContext&);
     void resized() override;
 private:
-    void paintPlate (juce::Graphics&) override;
     void paintDecor (juce::Graphics&) override;
-    RibbonSlider ribbon;
+    RibbonSlider ribbon { true };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> ribbonAtt;
     juce::ComboBox* target {};
     juce::Slider* bend {};
