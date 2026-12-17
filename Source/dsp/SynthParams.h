@@ -4,6 +4,7 @@
 // so the core never touches JUCE or any OS API.
 #pragma once
 #include "core/Envelope.h"
+#include "core/Arpeggiator.h"
 #include <array>
 
 namespace bby
@@ -97,6 +98,19 @@ struct GlobalParams
     bool  ejchOn = true, zedOn = true;
 };
 
+/** EJCH arpeggiator source routing (dropdown). Masks: bits 0–5 EM 1–6, bit 6 texture, bit 7 hybrid. */
+inline uint8_t arpTargetMask (int choice)
+{
+    switch (choice)
+    {
+        case 0: return 0xFF;               // ALL SOURCES
+        case 1: return 0x3F;               // EM MODULES
+        case 2: return 0x40;               // TEXTURE
+        case 3: return 0x80;               // HYBRID PM
+        default: return (uint8_t) (1u << std::clamp (choice - 4, 0, 5));   // EM 1 … EM 6
+    }
+}
+
 struct SynthParams
 {
     std::array<EmModuleParams, kNumEmModules> em;
@@ -106,5 +120,9 @@ struct SynthParams
     std::array<ZedModuleParams, kNumZedModules> zed;
     ZedMasterParams  zedMaster;
     GlobalParams     global;
+    ArpParams        ejchArp;
+    int              ejchArpTarget = 0;     // see arpTargetMask
+    std::array<ArpParams, kNumZedModules> zedArp;
+    bool             zedArpLink = false;    // DURMITOR arp drives all three (shared settings + phase)
 };
 } // namespace bby

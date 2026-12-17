@@ -47,6 +47,7 @@ independent L/R filter states, stereo chorus.
 | ZED · PEAK / PROPHET / JUNO | `dsp/zed/ZedEngine.h` |
 | Ribbon (pitch / glide / filter / modulation / morph) | `BabyagaSynth.h` |
 | Intelligent RANDOM (per module, per engine, global) | `dsp/Randomizer.h`, `PluginProcessor::randomize` |
+| Arpeggiators (EJCH + 3 × ZED) and note routing | `dsp/core/Arpeggiator.h`, `BabyagaSynth::routeBlock` |
 | Parameters / state save | `plugin/Parameters.*`, `PluginProcessor.cpp` |
 | GUI (two-row 84 HP Eurorack case) | `gui/*` |
 
@@ -112,7 +113,7 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | RANDOM per module / per engine / global, level-safe | ✅ implemented + stress-tested (100 patches) |
 | Output safety (DC block, limiter, NaN guard) | ✅ implemented + tested |
 | Main GUI: Eurorack case, 2 × 84 HP rows, industrial faceplates, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
-| EJCH arpeggiator, ZED arpeggiators ×3 | ⏳ Phase 4/5 |
+| EJCH arpeggiator + 3 ZED arpeggiators (Juno-60 style, DAW-locked, swing, hold/latch, link, MIDI out) | ✅ DSP implemented + tested (v0.5) · ⏳ GUI placement to decide |
 | Matrix looper | ⏳ Phase 3b |
 | FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
 | Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
@@ -143,3 +144,26 @@ The three ZED modules are named **DURMITOR** (Peak-style: morph oscillators + FM
 saw/pulse + hard sync, ladder) and **PROKLETIJE** (Juno-style: DCO + sub, ladder, chorus). Those are the names in the
 GUI and in the host parameter names. The DSP code keeps the internal identifiers `Peak / Prophet / Juno`.
 The ZED modules have no VU meters, and their knobs are larger (46–52 px; ADSR 34 px).
+
+## 8. Arpeggiators (v0.5)
+
+There are four independent arpeggiators: EJCH, DURMITOR, LOVĆEN and PROKLETIJE. The Juno-60 is the functional
+reference; the code is original.
+
+* **Direction:** UP, DOWN, UP/DOWN (the top and bottom notes are not repeated), RANDOM, CHORD. **Octaves:** 1–4.
+  **Gate:** 5–100 %. **Swing:** 0–75 %; it delays every second step by up to 3/8 of a step.
+* **Timing:** with MIDI SYNC on and the host playing, every step comes from the host ppq position, so it is
+  sample-accurate. A key pressed in the middle of a step waits for the next grid point. A key pressed less than 12 % of a
+  step late still sounds on the beat (late-key tolerance). When the host is stopped, the arp runs at the host tempo.
+  With MIDI SYNC off it uses a free RATE of 0.5–30 Hz, and the first key fires immediately, as on the Juno.
+* **HOLD:** notes accumulate. Switching HOLD off drops every note that is not physically held.
+  **LATCH:** the pattern continues after the keys are released. The next chord replaces it.
+* **EJCH source routing** (dropdown): ALL SOURCES · EM MODULES · TEXTURE · HYBRID PM · EM 1–6. The selected sources
+  play the arpeggio. The other sources keep playing the held chord directly, for example a texture pad under an EM
+  arpeggio. Arpeggiated and direct notes use separate voice ownership in the same pool, so they never steal each other's
+  note identity.
+* **LINK:** the DURMITOR arp settings and phase drive all three ZED arps. Without LINK, each ZED arp runs independently;
+  with DAW sync they are still on the same grid.
+* **MIDI out:** ch 1 self-oscillator · ch 2 EJCH arp · ch 3 DURMITOR · ch 4 LOVĆEN · ch 5 PROKLETIJE.
+* **Parameters:** `earp_*`, `earp_target`, `z1arp_*` … `z3arp_*`, `zarp_link`. They are host-automatable and saved with
+  the session. They are not on the main panel yet; the placement is to be decided.

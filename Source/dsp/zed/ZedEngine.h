@@ -209,7 +209,7 @@ public:
     }
     void setParams (const ZedModuleParams& p, const ZedMasterParams& m) { mp = p; master = m; }
     void noteOn (const NoteInfo& n) { if (mp.on) pool.noteOn (n); }
-    void noteOff (int n) { pool.noteOff (n); }
+    void noteOff (int n, int tag = 0) { pool.noteOff (n, tag); }
     void sustain (bool on) { pool.setSustain (on); }
     void allNotesOff() { pool.allNotesOff(); }
     int  activeVoices() const { return pool.activeCount(); }
@@ -263,6 +263,8 @@ public:
     }
     void noteOn (const NoteInfo& n)  { for (auto& m : modules) m.noteOn (n); }
     void noteOff (int n)             { for (auto& m : modules) m.noteOff (n); }
+    void noteOn (int module, const NoteInfo& n)   { modules[(size_t) module].noteOn (n); }
+    void noteOff (int module, int n, int tag)     { modules[(size_t) module].noteOff (n, tag); }
     void sustain (bool on)           { for (auto& m : modules) m.sustain (on); }
     void allNotesOff()               { for (auto& m : modules) m.allNotesOff(); }
     void setPitchOffset (float s)    { bendSm.set (s); }

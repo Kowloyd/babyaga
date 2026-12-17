@@ -10,7 +10,8 @@
 * DAW sync: tempo, transport state and ppq position are read every block. Module clocks run from the ppq position for
   each sample while the host plays, so tempo changes during playback stay in phase. When the host is stopped they run
   free at the host tempo.
-* MIDI out: self-oscillator pitch as note on/off (enable `S-OSC` + `MIDI`). Incoming MIDI is passed through.
+* MIDI out: ch 1 self-oscillator pitch, ch 2 EJCH arpeggiator, ch 3 DURMITOR arp, ch 4 LOVĆEN arp, ch 5 PROKLETIJE arp
+  (each enabled by its own MIDI OUT switch). Incoming MIDI is passed through.
 
 ## Host limitations
 

@@ -32,13 +32,31 @@ struct Builder
         d.get = [ref] (const SynthParams& p) { return ref (const_cast<SynthParams&> (p)) ? 1.0f : 0.0f; };
         v.push_back (std::move (d));
     }
-    void c (const juce::String& id, const juce::String& name, juce::StringArray choices, int def, std::function<int& (SynthParams&)> ref)
+    /** Choice parameter; `offset` maps choice index → stored value (e.g. octaves 1–4). */
+    void c (const juce::String& id, const juce::String& name, juce::StringArray choices, int def, std::function<int& (SynthParams&)> ref, int offset = 0)
     {
         Def d; d.id = id; d.name = name; d.kind = Kind::Choice; d.choices = choices;
         d.range = lin (0, (float) choices.size() - 1, 1); d.def = (float) def;
-        d.set = [ref] (SynthParams& p, float x) { ref (p) = (int) std::lround (x); };
-        d.get = [ref] (const SynthParams& p) { return (float) ref (const_cast<SynthParams&> (p)); };
+        d.set = [ref, offset] (SynthParams& p, float x) { ref (p) = (int) std::lround (x) + offset; };
+        d.get = [ref, offset] (const SynthParams& p) { return (float) (ref (const_cast<SynthParams&> (p)) - offset); };
         v.push_back (std::move (d));
+    }
+    /** Full arpeggiator parameter set for one arp. */
+    void arp (const juce::String& pre, const juce::String& name, std::function<ArpParams& (SynthParams&)> ref)
+    {
+        juce::StringArray modes; for (int m = 0; m < ArpModeCount; ++m) modes.add (arpModeName (m));
+        juce::StringArray divs;  for (int i = 0; i < 12; ++i) divs.add (syncDivisionName (i));
+        b (pre + "_on", name + " Arp On", false, [ref] (SynthParams& p) -> bool& { return ref (p).on; });
+        c (pre + "_mode", name + " Arp Direction", modes, 0, [ref] (SynthParams& p) -> int& { return ref (p).mode; });
+        c (pre + "_oct", name + " Arp Octaves", { "1", "2", "3", "4" }, 0, [ref] (SynthParams& p) -> int& { return ref (p).octaves; }, 1);
+        f (pre + "_gate", name + " Arp Gate", lin (0.05f, 1.0f), 0.5f, "", [ref] (SynthParams& p) -> float& { return ref (p).gate; });
+        b (pre + "_sync", name + " Arp MIDI Sync", true, [ref] (SynthParams& p) -> bool& { return ref (p).sync; });
+        c (pre + "_div", name + " Arp Division", divs, 7, [ref] (SynthParams& p) -> int& { return ref (p).division; });
+        f (pre + "_rate", name + " Arp Rate", skew (0.5f, 30.0f, 6.0f), 8.0f, "Hz", [ref] (SynthParams& p) -> float& { return ref (p).rate; });
+        f (pre + "_swing", name + " Arp Swing", lin (0.0f, 0.75f), 0.0f, "", [ref] (SynthParams& p) -> float& { return ref (p).swing; });
+        b (pre + "_hold", name + " Arp Hold", false, [ref] (SynthParams& p) -> bool& { return ref (p).hold; });
+        b (pre + "_latch", name + " Arp Latch", false, [ref] (SynthParams& p) -> bool& { return ref (p).latch; });
+        b (pre + "_midi", name + " Arp MIDI Out", false, [ref] (SynthParams& p) -> bool& { return ref (p).midiOut; });
     }
     /** ADSR helper (times in seconds, skewed). */
     void adsr (const juce::String& pre, const juce::String& name, std::function<AdsrParams& (SynthParams&)> ref, AdsrParams d)
@@ -154,6 +172,18 @@ std::vector<Def> build()
     B.f ("zm_spread", "ZED Morph Spread", lin (0, 1), D.zedMaster.spread, "", [] (SynthParams& p) -> float& { return p.zedMaster.spread; });
     B.f ("zm_glide", "ZED Global Glide", skew (0.0f, 4.0f, 1.0f), 1.0f, "x", [] (SynthParams& p) -> float& { return p.zedMaster.glideScale; });
 
+    // ---- Arpeggiators ------------------------------------------------------
+    B.arp ("earp", "EJCH", [] (SynthParams& p) -> ArpParams& { return p.ejchArp; });
+    B.c ("earp_target", "EJCH Arp Sources",
+         { "ALL SOURCES", "EM MODULES", "TEXTURE", "HYBRID PM", "EM 1", "EM 2", "EM 3", "EM 4", "EM 5", "EM 6" }, 0,
+         [] (SynthParams& p) -> int& { return p.ejchArpTarget; });
+    for (int i = 0; i < kNumZedModules; ++i)
+    {
+        const size_t k = (size_t) i;
+        B.arp ("z" + juce::String (i + 1) + "arp", bby::ui::zedDisplayName (i), [k] (SynthParams& p) -> ArpParams& { return p.zedArp[k]; });
+    }
+    B.b ("zarp_link", "ZED Arps Linked", false, [] (SynthParams& p) -> bool& { return p.zedArpLink; });
+
     // ---- Global ------------------------------------------------------------
     B.f ("g_vol", "Master Volume", lin (0, 1), D.global.masterVolume, "", [] (SynthParams& p) -> float& { return p.global.masterVolume; });
     B.f ("g_bend", "Pitch Bend Range", lin (0, 24, 1), 2.0f, "st", [] (SynthParams& p) -> float& { return p.global.bendRange; });
@@ -188,6 +218,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                         if (unit == "s")  return v < 1.0f ? juce::String (v * 1000.0f, 0) + " ms" : juce::String (v, 2) + " s";
                         if (unit == "st") return (v > 0 ? "+" : "") + juce::String (v, 2) + " st";
                         if (unit == "x")  return juce::String (v, 2) + "x";
+                        if (unit == "Hz") return juce::String (v, 2) + " Hz";
                         return juce::String (v, 3);
                     });
                 layout.add (std::make_unique<juce::AudioParameterFloat> (pid, d.name, d.range, d.def, attrs));

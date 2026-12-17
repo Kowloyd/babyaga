@@ -8,7 +8,7 @@ BabyagaProcessor::BabyagaProcessor()
 {
     binder.attach (apvts);
     events.reserve (1024);
-    midiOut.reserve (64);
+    midiOut.reserve (1024);
 }
 
 bool BabyagaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -68,12 +68,12 @@ void BabyagaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     auto* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : L;
     synth.process (L, R, n, t, events.data(), (int) events.size(), &midiOut);
 
-    // ---- MIDI out (self-oscillator) ----------------------------------------------
+    // ---- MIDI out: ch1 self-oscillator · ch2 EJCH arp · ch3–5 ZED arps -------------
     // Incoming MIDI is passed through (thru) and generated notes are appended.
     // Note: Logic Pro does not route MIDI out of AU instruments — see docs/MIDI.md.
     for (const auto& o : midiOut)
-        midi.addEvent (o.noteOn ? juce::MidiMessage::noteOn (1, o.note, o.velocity)
-                                : juce::MidiMessage::noteOff (1, o.note), o.sampleOffset);
+        midi.addEvent (o.noteOn ? juce::MidiMessage::noteOn (o.channel, o.note, o.velocity)
+                                : juce::MidiMessage::noteOff (o.channel, o.note), o.sampleOffset);
 
     // ---- meters for the GUI ----------------------------------------------------
     for (int i = 0; i < 3; ++i) zedLevel[i] = synth.zedModuleLevel (i);

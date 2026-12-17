@@ -74,3 +74,37 @@ ALL TESTS PASSED — 0 failure(s)
 | ZED · PROPHET chord | C4 | 261.63 Hz | 261.66 Hz |
 
 An earlier build drove the hybrid exciter with a fixed 100 Hz mains pulse; this added a note-independent 200 Hz component and pulled the cello 20 cents sharp. The exciter now pulses at the body pitch (EBow principle); the table above is after that fix.
+
+## Arpeggiator tests (v0.5)
+
+`c++ -std=c++17 -O2 -ISource tests/arp_tests.cpp -o arp_tests && ./arp_tests` — GCC 0 warnings, Clang syntax-clean.
+
+```
+Arpeggiator · directions
+  UP  C-E-G                                      OK   60 64 67 60 64 67 60 
+  UP  grid: steps every 6000 samples             OK   0 6000 12000 18000 
+  gate 50 % → note-off at 3000                 OK   3000
+  DOWN                                           OK   67 64 60 67 64 
+  UP/DOWN · 2 octaves, ends not repeated        OK   60 64 67 72 76 79 76 72 67 64 60 64 67 
+  CHORD · octave alternation                    OK   60 64 67 72 76 79 60 64 67 
+  RANDOM · stays in chord × octaves, covers it OK   9 distinct
+Arpeggiator · timing
+  SWING 0.5 delays off-beat by 1/4 step          OK   0 7500 12000 19500 
+  DAW-locked: key mid-step waits for grid        OK   6000 12000 
+  DAW-locked: slightly late key still on the beat OK   300 6000 
+  free rate 8 Hz: first step immediate, then 6000 OK   1234 7234 13234 
+  synced but stopped: runs at host tempo         OK   0 10286 exp 10285
+Arpeggiator · HOLD / LATCH
+  LATCH keeps pattern, next key replaces         OK   60 64 60 64 60 70 70 
+  HOLD accumulates, release drops unheld         OK   1
+  release stops pattern, every on has an off     OK   2/2
+Synth integration
+  EJCH arp → MIDI ch 2                         OK   18 notes
+  LOVĆEN arp → MIDI ch 4                      OK   18 notes
+  audio finite and safe                          OK   peak 0.416506
+  LINK: three ZED arps in lock-step              OK   9 steps each
+
+ALL ARP TESTS PASSED — 0 failure(s)
+```
+
+CPU check: the full-load benchmark measured 27–38 % of one core for both v0.4 and v0.5 on this shared machine. The spread comes from machine load; the arpeggiator stage adds no measurable cost.

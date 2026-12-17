@@ -18,9 +18,14 @@ struct MidiEvent
     int     note = 0;      // or CC number
     float   value = 0.0f;  // velocity 0..1, bend −1..+1, CC 0..1
     int     channel = 1;
+    // internal routing (filled by the arpeggiator stage)
+    uint8_t dest = 0x0F;   // bit 0 EJCH · bit 1 DURMITOR · bit 2 LOVĆEN · bit 3 PROKLETIJE
+    int     tag = 0;       // 0 direct, 1 arpeggiated
+    uint8_t mask = 0xFF;   // EJCH source mask
 };
 
-struct OutMidiEvent { int sampleOffset; bool noteOn; int note; float velocity; };
+/** MIDI out channels: 1 self-oscillator · 2 EJCH arp · 3 DURMITOR arp · 4 LOVĆEN arp · 5 PROKLETIJE arp */
+struct OutMidiEvent { int sampleOffset; bool noteOn; int note; float velocity; int channel = 1; };
 
 class BabyagaSynth
 {
@@ -34,6 +39,9 @@ public:
         limRelease = std::exp (-1.0f / (0.12f * (float) sampleRate));
         outDcL.prepare (sampleRate); outDcR.prepare (sampleRate);
         volSm.prepare (sampleRate, 20.0f);
+        ejchArp.prepare (sampleRate);
+        for (auto& a : zedArp) a.prepare (sampleRate);
+        routed.reserve ((size_t) std::max (4096, maxBlock * 4));
     }
 
     void setParams (const SynthParams& p)
@@ -41,6 +49,9 @@ public:
         params = p;
         applyRibbonToParams (params);
         ejch.setParams (params); zed.setParams (params);
+        ejchArp.setParams (params.ejchArp);
+        for (int i = 0; i < kNumZedModules; ++i)
+            zedArp[(size_t) i].setParams (params.zedArpLink ? params.zedArp[0] : params.zedArp[(size_t) i]);
     }
 
     /** Render a block. `out` arrays are overwritten. Events must be sorted by sampleOffset. */
@@ -49,15 +60,17 @@ public:
     {
         std::fill (outL, outL + n, 0.0f); std::fill (outR, outR + n, 0.0f);
         applyGlobalControls();
+        routeBlock (n, t, ev, numEv, midiOut);
+        const int numR = (int) routed.size();
         int pos = 0, e = 0;
         while (pos < n)
         {
-            while (e < numEv && ev[e].sampleOffset <= pos) handle (ev[e++]);
-            const int next = e < numEv ? std::min (n, std::max (pos + 1, ev[e].sampleOffset)) : n;
+            while (e < numR && routed[(size_t) e].sampleOffset <= pos) handle (routed[(size_t) e++]);
+            const int next = e < numR ? std::min (n, std::max (pos + 1, routed[(size_t) e].sampleOffset)) : n;
             renderSegment (outL + pos, outR + pos, next - pos, t, t.ppqAtStart + t.ppqPerSample() * pos);
             pos = next;
         }
-        while (e < numEv) handle (ev[e++]);
+        while (e < numR) handle (routed[(size_t) e++]);
 
         // self-oscillator MIDI OUT (note changes reported at block start)
         if (midiOut && params.ejch.selfOsc && params.ejch.selfMidiOut)
@@ -93,16 +106,94 @@ public:
 private:
     static constexpr float kCeiling = 0.89f;   // ≈ −1 dBFS
 
+    // ------------------------------------------------------------------ routing
+    /** Feeds incoming notes into the four arpeggiators (or straight through) and ticks the
+        arpeggiators sample by sample, producing the time-ordered `routed` event list. */
+    void routeBlock (int n, const Transport& t, const MidiEvent* ev, int numEv, std::vector<OutMidiEvent>* midiOut)
+    {
+        routed.clear();
+        const double ppqInc = t.ppqPerSample();
+        const bool anyArp = ejchArp.busy() || zedArp[0].busy() || zedArp[1].busy() || zedArp[2].busy();
+        int e = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            while (e < numEv && ev[e].sampleOffset <= i) dispatch (ev[e++], i);
+            if (! anyArp) { if (e >= numEv) break; continue; }
+            const double q = t.ppqAtStart + ppqInc * i;
+            auto out = [&] (uint8_t dest, uint8_t mask, int channel, bool midi)
+            {
+                return [this, i, dest, mask, channel, midi, midiOut] (bool on, int note, float vel)
+                {
+                    MidiEvent r; r.sampleOffset = i; r.type = on ? MidiEvent::NoteOn : MidiEvent::NoteOff;
+                    r.note = note; r.value = vel; r.dest = dest; r.tag = 1; r.mask = mask;
+                    if (routed.size() < routed.capacity()) routed.push_back (r);
+                    if (midi && midiOut && midiOut->size() < midiOut->capacity()) midiOut->push_back ({ i, on, note, vel, channel });
+                };
+            };
+            ejchArp.tick (q, t.playing, t.bpm, out (0x01, arpTargetMask (params.ejchArpTarget), 2, params.ejchArp.midiOut));
+            for (int k = 0; k < kNumZedModules; ++k)
+                zedArp[(size_t) k].tick (q, t.playing, t.bpm, out ((uint8_t) (2u << k), 0xFF, 3 + k, zedArp[(size_t) k].params().midiOut));
+        }
+        while (e < numEv) dispatch (ev[e++], n - 1);
+    }
+
+    void dispatch (const MidiEvent& m, int offset)
+    {
+        MidiEvent r = m; r.sampleOffset = offset;
+        const bool isOn = m.type == MidiEvent::NoteOn && m.value > 0.0f;
+        const bool isOff = m.type == MidiEvent::NoteOff || (m.type == MidiEvent::NoteOn && m.value <= 0.0f);
+        if (isOn || isOff)
+        {
+            uint8_t direct = 0;
+            if (params.global.ejchOn)
+            {
+                if (ejchArp.params().on)
+                {
+                    if (isOn) ejchArp.noteOn (m.note, m.value); else ejchArp.noteOff (m.note);
+                    const uint8_t rest = (uint8_t) ~arpTargetMask (params.ejchArpTarget);
+                    if (rest != 0) { MidiEvent d = r; d.dest = 0x01; d.mask = rest; push (d, isOn); }
+                }
+                else direct |= 0x01;
+            }
+            if (params.global.zedOn)
+                for (int k = 0; k < kNumZedModules; ++k)
+                {
+                    auto& a = zedArp[(size_t) k];
+                    if (a.params().on) { if (isOn) a.noteOn (m.note, m.value); else a.noteOff (m.note); }
+                    else direct |= (uint8_t) (2u << k);
+                }
+            if (isOff) { direct = 0x0F; ejchArp.noteOff (m.note); for (auto& a : zedArp) a.noteOff (m.note); }   // offs always reach every pool
+            if (direct) { r.dest = direct; push (r, isOn); }
+            return;
+        }
+        if (m.type == MidiEvent::AllNotesOff || (m.type == MidiEvent::Controller && (m.note == 120 || m.note == 123)))
+        {
+            ejchArp.allNotesOff(); for (auto& a : zedArp) a.allNotesOff();
+        }
+        if (routed.size() < routed.capacity()) routed.push_back (r);
+    }
+
+    void push (MidiEvent r, bool on)
+    {
+        r.type = on ? MidiEvent::NoteOn : MidiEvent::NoteOff;
+        if (routed.size() < routed.capacity()) routed.push_back (r);
+    }
+
     void handle (const MidiEvent& m)
     {
         switch (m.type)
         {
             case MidiEvent::NoteOn:
-                if (m.value <= 0.0f) { noteOff (m.note); break; }
-                if (params.global.ejchOn) ejch.noteOn ({ m.note, m.value, m.channel });
-                if (params.global.zedOn)  zed.noteOn ({ m.note, m.value, m.channel });
+            {
+                const NoteInfo ni { m.note, m.value, m.channel, m.tag, m.mask };
+                if (m.dest & 0x01) ejch.noteOn (ni);
+                for (int k = 0; k < kNumZedModules; ++k) if (m.dest & (2u << k)) zed.noteOn (k, ni);
                 break;
-            case MidiEvent::NoteOff: noteOff (m.note); break;
+            }
+            case MidiEvent::NoteOff:
+                if (m.dest & 0x01) ejch.noteOff (m.note, m.tag);
+                for (int k = 0; k < kNumZedModules; ++k) if (m.dest & (2u << k)) zed.noteOff (k, m.note, m.tag);
+                break;
             case MidiEvent::PitchBend: bend = clampf (m.value, -1.0f, 1.0f); applyGlobalControls(); break;
             case MidiEvent::Controller:
                 if (m.note == 64) { const bool on = m.value >= 0.5f; ejch.sustain (on); zed.sustain (on); }
@@ -112,7 +203,6 @@ private:
             case MidiEvent::AllNotesOff: ejch.allNotesOff(); zed.allNotesOff(); break;
         }
     }
-    void noteOff (int n) { ejch.noteOff (n); zed.noteOff (n); }
 
     void applyGlobalControls()
     {
@@ -168,6 +258,9 @@ private:
     SynthParams params;
     EjchEngine ejch;
     ZedEngine zed;
+    Arpeggiator ejchArp;
+    std::array<Arpeggiator, kNumZedModules> zedArp;
+    std::vector<MidiEvent> routed;
     std::vector<float> scratchL, scratchR;
     float bend = 0.0f, modWheel = 0.0f;
     float limEnv = 0.0f, limRelease = 0.999f;

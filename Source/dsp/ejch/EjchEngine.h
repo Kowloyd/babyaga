@@ -40,7 +40,7 @@ public:
     void start (const NoteInfo& n, float fromNote, bool)
     {
         const auto& m = *params;
-        note = n; vel = 0.25f + 0.75f * n.velocity;
+        note = n; vel = 0.25f + 0.75f * n.velocity; mask = n.mask;
         const float start = m.ejch.glideOn ? fromNote + m.ejch.glidePitch : (float) n.note;
         glide.set (start, (float) n.note, m.ejch.glideOn ? m.ejch.glideTime : 0.0f, sampleRate);
         if (! env.isActive() && ! hyb.isActive()) resetState();
@@ -67,13 +67,14 @@ public:
         {
             for (int i = 0; i < kNumEmModules; ++i)
             {
+                if (! (mask & (1u << i))) continue;
                 if (sh.gainL[(size_t) i] + sh.gainR[(size_t) i] < 1.0e-5f) continue;
                 EmCtx c = sh.ctx[(size_t) i];
                 c.f0 = clampf (baseHz * sh.tuneRatio[(size_t) i], 8.0f, 18000.0f);
                 float l, r; em[(size_t) i].render (p.em[(size_t) i].model, c, l, r);
                 L += l * sh.gainL[(size_t) i]; R += r * sh.gainR[(size_t) i];
             }
-            if (p.texture.on)
+            if (p.texture.on && (mask & 0x40))
             {
                 float l, r;
                 tex.render (p.texture, clampf (baseHz * sh.texRatio, 8.0f, 16000.0f), sh.texPhase, sh.texTrig, sh.texLfo, l, r);
@@ -81,7 +82,7 @@ public:
             }
             L *= e; R *= e;
         }
-        if (p.hybrid.on)
+        if (p.hybrid.on && (mask & 0x80))
         {
             float l, r; hyb.render (p.hybrid, baseHz * sh.hybRatio, l, r);
             L += l * vel; R += r * vel;
@@ -97,7 +98,7 @@ private:
     }
     double sampleRate = 48000.0;
     uint32_t seed = 1;
-    NoteInfo note; float vel = 1.0f;
+    NoteInfo note; float vel = 1.0f; uint8_t mask = 0xFF;
     Glide glide;
     Adsr env;
     std::array<EmSource, kNumEmModules> em;
@@ -127,7 +128,7 @@ public:
         pool.noteOn (n);
         if (cur.ejch.selfOsc) { droneNote = n.note; droneFollow = true; }
     }
-    void noteOff (int note) { pool.noteOff (note); }
+    void noteOff (int note, int tag = 0) { pool.noteOff (note, tag); }
     void sustain (bool on)  { pool.setSustain (on); }
     void allNotesOff()      { pool.allNotesOff(); drone.release(); droneRunning = false; }
     void setPitchOffset (float semis) { bendSm.set (semis); }
