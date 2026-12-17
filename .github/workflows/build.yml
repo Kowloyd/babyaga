@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - name: macOS (universal arm64 + x86_64)
-            os: macos-latest
+            os: macos-15
             pluginval: pluginval_macOS.zip
             configure: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           - name: Windows (x64)
