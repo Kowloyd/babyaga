@@ -293,7 +293,7 @@ void EjchMasterPanel::paintDecor (juce::Graphics& g)
 }
 
 // ============================================================== ZED module
-ZedModulePanel::ZedModulePanel (UiContext& c, int index) : Panel (c, Material::Graphite, false, 18), idx (index)
+ZedModulePanel::ZedModulePanel (UiContext& c, int index) : Panel (c, Material::Graphite, false, 20), idx (index)
 {
     zone = idx == 0 ? Palette::zoneOlive : (idx == 1 ? Palette::zoneRed : Palette::zoneCream);
     const auto pre = "z" + juce::String (idx + 1);
@@ -316,25 +316,23 @@ ZedModulePanel::ZedModulePanel (UiContext& c, int index) : Panel (c, Material::G
     const char* e[] { "A", "D", "S", "R" };
     for (int i = 0; i < 4; ++i) env[(size_t) i] = &knob (pre + "_" + juce::String (e[i]).toLowerCase(), e[i], true);
     if (idx == 2) chorus = &combo ("z3_chorus");
-    addAndMakeVisible (meter);
     addAndMakeVisible (info);
     info.setDotPitch (1.0f);
-    startTimerHz (30);
+    startTimerHz (8);
 }
 
 void ZedModulePanel::resized()
 {
     const int w = getWidth();
     place (*on, 20, 48, 14);
-    osc1->setBounds (36, 40, 52, 16); osc2->setBounds (92, 40, 52, 16); rnd->setBounds (w - 50, 40, 40, 16);
-    meter.setBounds (12, 64, 120, 64);
-    info.setBounds (140, 64, w - 152, 28);
-    if (chorus != nullptr) chorus->setBounds (140, 98, w - 152, 18);
-    place (*vol, col (0, 4), 160, 36); place (*tune, col (1, 4), 160, 36); place (*glide, col (2, 4), 160, 36); place (*gtime, col (3, 4), 160, 36);
-    place (*cut, col (0, 4), 212, 40); place (*res, col (1, 4), 212, 36); place (*hpf, col (2, 4), 212, 36); place (*envAmt, col (3, 4), 212, 36);
-    place (*wave, col (0, 4), 262, 36); place (*color, col (1, 4), 262, 36); place (*detune, col (2, 4), 262, 36);
-    lpf24->setBounds ((int) col (3, 4) - 23, 254, 46, 16);
-    for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 306, 26);
+    osc1->setBounds (36, 40, 56, 16); osc2->setBounds (96, 40, 56, 16); rnd->setBounds (w - 52, 40, 42, 16);
+    if (chorus != nullptr) { info.setBounds (12, 62, w - 122, 20); chorus->setBounds (w - 104, 62, 92, 20); }
+    else info.setBounds (12, 62, w - 24, 20);
+    place (*vol, col (0, 4), 122, 46); place (*tune, col (1, 4), 122, 46); place (*glide, col (2, 4), 122, 46); place (*gtime, col (3, 4), 122, 46);
+    place (*cut, col (0, 4), 186, 52); place (*res, col (1, 4), 186, 46); place (*hpf, col (2, 4), 186, 46); place (*envAmt, col (3, 4), 186, 46);
+    place (*wave, col (0, 4), 250, 46); place (*color, col (1, 4), 250, 46); place (*detune, col (2, 4), 250, 46);
+    lpf24->setBounds ((int) col (3, 4) - 26, 242, 52, 17);
+    for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 305, 34);
 }
 
 void ZedModulePanel::paintDecor (juce::Graphics& g)
@@ -345,21 +343,20 @@ void ZedModulePanel::paintDecor (juce::Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.35f)); g.drawHorizontalLine ((int) band.getBottom(), band.getX(), band.getRight());
     g.setColour (juce::Colours::white.withAlpha (0.25f)); g.drawHorizontalLine ((int) band.getY(), band.getX(), band.getRight());
     g.setFont (Fonts::extraBold (15.0f).withExtraKerningFactor (0.12f));
-    g.setColour (Palette::gaugeInk); g.drawText (zedModuleName (idx), band, juce::Justification::centred, false);
-    g.setColour (zone.withAlpha (0.5f)); g.drawHorizontalLine (136, 10.0f, (float) getWidth() - 10.0f);
+    g.setColour (Palette::gaugeInk); g.drawText (zedDisplayName (idx), band, juce::Justification::centred, false);
+    g.setColour (zone.withAlpha (0.5f)); g.drawHorizontalLine (90, 10.0f, (float) getWidth() - 10.0f);
 }
 
 void ZedModulePanel::timerCallback()
 {
-    meter.setLevel (ctx.proc.zedLevel[idx].load() * 2.0f);
     static const char* osc[] { "MORPH+FM", "SAW+SYNC", "DCO+SUB" };
     const auto pre = "z" + juce::String (idx + 1);
     const bool l24 = ctx.apvts.getRawParameterValue (pre + "_lpf24")->load() > 0.5f;
-    info.setLines ({ osc[idx], juce::String (idx == 0 ? "SVF " : "LDR ") + (l24 ? "24DB" : "12DB") });
+    info.setLines ({ juce::String (osc[idx]) + "  " + (idx == 0 ? "SVF " : "LDR ") + (l24 ? "24DB" : "12DB") });
 }
 
 // ============================================================== ZED master
-ZedMasterPanel::ZedMasterPanel (UiContext& c) : Panel (c, Material::Aluminium, true, 14)
+ZedMasterPanel::ZedMasterPanel (UiContext& c) : Panel (c, Material::Aluminium, true, 12)
 {
     rnd    = &randomButton (Section::ZedAll);
     morph  = &knob ("zm_morph", "BLEND/MORPH");
@@ -374,7 +371,7 @@ ZedMasterPanel::ZedMasterPanel (UiContext& c) : Panel (c, Material::Aluminium, t
 void ZedMasterPanel::resized()
 {
     rnd->setBounds ((int) cx() - 20, 34, 40, 16);
-    place (*morph, cx(), 104, 62);
+    place (*morph, cx(), 102, 58);
     place (*spread, col (0, 3), 184, 34); place (*vol, col (1, 3), 184, 34); place (*glide, col (2, 3), 184, 34);
     for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 262, 28);
 }
@@ -382,14 +379,15 @@ void ZedMasterPanel::resized()
 void ZedMasterPanel::paintDecor (juce::Graphics& g)
 {
     title (g, "ZED MASTER");
-    Draw::engraved (g, "PROPHET", { cx() - 30.0f, 62, 60, 9 }, true, 7.0f);
-    Draw::engraved (g, "PEAK", { cx() - 72.0f, 128, 44, 9 }, true, 7.0f);
-    Draw::engraved (g, "JUNO", { cx() + 28.0f, 128, 44, 9 }, true, 7.0f);
+    // morph destinations around the big knob
+    Draw::engraved (g, zedDisplayName (1), { cx() - 34.0f, 62, 68, 9 }, true, 6.8f);
+    Draw::engraved (g, zedDisplayName (0), { 2.0f, 110, 52, 9 }, true, 6.4f);
+    Draw::engraved (g, zedDisplayName (2), { (float) getWidth() - 56.0f, 110, 54, 9 }, true, 6.4f);
     divider (g, 222, "MASTER CONTOUR");
 }
 
 // ================================================================ PERFORM
-PerformModule::PerformModule (UiContext& c) : Panel (c, Material::Anthracite, false, 16)
+PerformModule::PerformModule (UiContext& c) : Panel (c, Material::Anthracite, false, 12)
 {
     makerMark = false;     // this module carries the large fiftyONE³ mark
     target = &combo ("g_ribbon_target");
@@ -400,7 +398,7 @@ PerformModule::PerformModule (UiContext& c) : Panel (c, Material::Anthracite, fa
     ribbon.onValueChange = [this] { if (ctx.onTouch) ctx.onTouch ("RIBBON " + target->getText(), juce::String (ribbon.getValue() * 2.0 - 1.0, 2)); };
     // pitch / filter / morph spring back to centre like a hardware ribbon; glide / modulation hold
     target->onChange = [this] { const int i = target->getSelectedItemIndex(); ribbon.springBack = i == 0 || i == 2 || i == 4; };
-    globalRnd = buttons.add (new CapButton ("GLOBAL RANDOM", Palette::zoneRed));
+    globalRnd = buttons.add (new CapButton ("RANDOM", Palette::zoneRed));
     globalRnd->onClick = [this] { ctx.proc.randomize (Section::Global); if (ctx.onTouch) ctx.onTouch ("GLOBAL RANDOM", "ALL MODULES"); };
     addAndMakeVisible (globalRnd);
     target->onChange();
@@ -409,30 +407,30 @@ PerformModule::PerformModule (UiContext& c) : Panel (c, Material::Anthracite, fa
 void PerformModule::resized()
 {
     const int w = getWidth();
-    ribbon.setBounds (16, 40, 46, 268);
-    target->setBounds (74, 52, w - 86, 18);
-    place (*bend, 74.0f + (float) (w - 86) * 0.5f, 118, 40);
-    globalRnd->setBounds (74, 168, w - 86, 28);
+    ribbon.setBounds (14, 40, 40, 252);
+    target->setBounds (62, 52, w - 70, 18);
+    place (*bend, 62.0f + (float) (w - 70) * 0.5f, 120, 40);
+    globalRnd->setBounds (62, 170, w - 70, 26);
 }
 
 void PerformModule::paintDecor (juce::Graphics& g)
 {
     title (g, "PERFORM");
-    const float colX = 74.0f, colW = (float) getWidth() - 86.0f;
-    Draw::engraved (g, "RIBBON", { 16, 312, 46, 10 }, false, 8.0f);
-    Draw::engraved (g, "RIBBON TARGET", { colX, 72, colW, 10 }, false, 7.6f);
+    const float colX = 62.0f, colW = (float) getWidth() - 70.0f;
+    Draw::engraved (g, "RIBBON", { 10, 296, 48, 10 }, false, 8.0f);
+    Draw::engraved (g, "TARGET", { colX, 72, colW, 10 }, false, 7.6f);
     Draw::engraved (g, "GLOBAL", { colX, 198, colW, 10 }, false, 7.6f);
 
     // fiftyONE³ — Montserrat, lower-right corner of the instrument
-    const auto r = juce::Rectangle<float> (colX, 300, colW + 4.0f, 30);
-    auto fl = Fonts::light (22.0f), fb = Fonts::extraBold (22.0f);
+    const auto r = juce::Rectangle<float> (colX, 302, colW + 2.0f, 26);
+    auto fl = Fonts::light (17.0f), fb = Fonts::extraBold (17.0f);
     const float wa = juce::GlyphArrangement::getStringWidth (fl, "fifty");
     const float wb = juce::GlyphArrangement::getStringWidth (fb, "ONE");
-    const float x = r.getRight() - wa - wb - 9.0f;
+    const float x = r.getRight() - wa - wb - 7.0f;
     g.setColour (Palette::engraveLight);
     g.setFont (fl); g.drawText ("fifty", juce::Rectangle<float> (x, r.getY(), wa + 2, r.getHeight()), juce::Justification::centredLeft, false);
     g.setFont (fb); g.drawText ("ONE", juce::Rectangle<float> (x + wa, r.getY(), wb + 2, r.getHeight()), juce::Justification::centredLeft, false);
-    g.setFont (Fonts::semiBold (12.0f));
-    g.drawText (juce::String::fromUTF8 ("\xc2\xb3"), juce::Rectangle<float> (x + wa + wb + 1, r.getY() - 6, 10, r.getHeight()), juce::Justification::centredLeft, false);
+    g.setFont (Fonts::semiBold (10.0f));
+    g.drawText (juce::String::fromUTF8 ("\xc2\xb3"), juce::Rectangle<float> (x + wa + wb + 1, r.getY() - 5, 8, r.getHeight()), juce::Justification::centredLeft, false);
 }
 } // namespace bby::ui

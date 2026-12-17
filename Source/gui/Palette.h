@@ -50,6 +50,13 @@ namespace Palette
     const juce::Colour engraveDark  { 0xff1C1B1A };  // dark engraving on aluminium
 }
 
+/** Display names of the three ZED modules (sonic references: Peak · Prophet · Juno). */
+inline juce::String zedDisplayName (int i)
+{
+    static const char* n[] { "DURMITOR", "LOV\xc4\x86EN", "PROKLETIJE" };
+    return juce::String::fromUTF8 (n[juce::jlimit (0, 2, i)]);
+}
+
 enum class Material { Aluminium, Anthracite, Bronze, Graphite };
 
 /** Montserrat faces embedded as binary data. */

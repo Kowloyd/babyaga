@@ -2,6 +2,7 @@
 #include "Parameters.h"
 #include "dsp/ejch/EmSources.h"
 #include "dsp/ejch/HybridModel.h"
+#include "gui/Palette.h"
 
 namespace bby::params
 {
@@ -122,10 +123,9 @@ std::vector<Def> build()
     B.f ("self_rate", "Self-Osc Rate", lin (0, 1), D.ejch.selfRate, "", [] (SynthParams& p) -> float& { return p.ejch.selfRate; });
 
     // ---- ZED · three modules ----------------------------------------------
-    const char* zn[] { "PEAK", "PROPHET", "JUNO" };
     for (int i = 0; i < kNumZedModules; ++i)
     {
-        const auto pre = "z" + juce::String (i + 1), nm = juce::String (zn[i]);
+        const auto pre = "z" + juce::String (i + 1), nm = bby::ui::zedDisplayName (i);
         const size_t k = (size_t) i;
         const ZedModuleParams d;
         B.b (pre + "_on", nm + " On", true, [k] (SynthParams& p) -> bool& { return p.zed[k].on; });
@@ -145,7 +145,7 @@ std::vector<Def> build()
         B.f (pre + "_wave", nm + " Wave", lin (0, 1), d.wave, "", [k] (SynthParams& p) -> float& { return p.zed[k].wave; });
         B.f (pre + "_color", nm + (i == 0 ? " FM" : i == 1 ? " Sync" : " Sub/Noise"), lin (0, 1), 0.0f, "", [k] (SynthParams& p) -> float& { return p.zed[k].color; });
     }
-    B.c ("z3_chorus", "JUNO Chorus", { "OFF", "I", "II" }, 1, [] (SynthParams& p) -> int& { return p.zed[2].chorus; });
+    B.c ("z3_chorus", "PROKLETIJE Chorus", { "OFF", "I", "II" }, 1, [] (SynthParams& p) -> int& { return p.zed[2].chorus; });
 
     // ---- ZED master --------------------------------------------------------
     B.f ("zm_vol", "ZED Volume", lin (0, 1), D.zedMaster.volume, "", [] (SynthParams& p) -> float& { return p.zedMaster.volume; });

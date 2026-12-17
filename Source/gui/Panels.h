@@ -6,7 +6,7 @@
 // whole content with an AffineTransform (50 %–150 %).
 //
 //  Row 1 (ENGINE ONE · EJCH):  SYSTEM 12HP · EM 1–6 7HP · TEXTURE 10HP · HYBRID 10HP · EJCH MASTER 10HP
-//  Row 2 (ENGINE TWO · ZED):   PEAK 18HP · PROPHET 18HP · JUNO 18HP · ZED MASTER 14HP · PERFORM 16HP
+//  Row 2 (ENGINE TWO · ZED):   DURMITOR 20HP · LOVĆEN 20HP · PROKLETIJE 20HP · ZED MASTER 12HP · PERFORM 12HP
 #pragma once
 #include <JuceHeader.h>
 #include "Widgets.h"
@@ -155,7 +155,6 @@ private:
     std::array<juce::Slider*, 4> env {};
     juce::ComboBox* chorus {};
     CapButton* rnd {};
-    AnalogMeter meter;
     MatrixDisplay info;
 };
 
@@ -171,7 +170,7 @@ private:
     CapButton* rnd {};
 };
 
-/** PERFORM 16HP — vertical ribbon, ribbon target, bend range, GLOBAL RANDOM, fiftyONE³ mark. */
+/** PERFORM 12HP — vertical ribbon, ribbon target, bend range, GLOBAL RANDOM, fiftyONE³ mark. */
 class PerformModule : public Panel
 {
 public:

@@ -130,9 +130,16 @@ cheeks and visible rails between the rows.
 | Row | Modules (width in HP) |
 |---|---|
 | 1 · EJCH | SYSTEM 12 · EM 1–6 7 each · TEXTURE 10 · HYBRID PM 10 · EJCH MASTER 10 |
-| 2 · ZED | PEAK 18 · PROPHET 18 · JUNO 18 · ZED MASTER 14 · PERFORM 16 |
+| 2 · ZED | DURMITOR 20 · LOVĆEN 20 · PROKLETIJE 20 · ZED MASTER 12 · PERFORM 12 |
 
 SYSTEM (top left) carries the BABYAGA logo, the status display, the output meter, the engine switches, MASTER and UI
 SCALE. PERFORM (bottom right) carries the vertical ribbon, ribbon target, bend range, GLOBAL RANDOM and the fiftyONE³
 mark. No patch jacks are drawn, because routing is not patchable yet. Jacks will appear only once the Patch Matrix
 (Phase 5) makes them functional.
+
+### ZED module names (v0.4)
+
+The three ZED modules are named **DURMITOR** (Peak-style: morph oscillators + FM, SVF), **LOVĆEN** (Prophet-style:
+saw/pulse + hard sync, ladder) and **PROKLETIJE** (Juno-style: DCO + sub, ladder, chorus). Those are the names in the
+GUI and in the host parameter names. The DSP code keeps the internal identifiers `Peak / Prophet / Juno`.
+The ZED modules have no VU meters, and their knobs are larger (46–52 px; ADSR 34 px).

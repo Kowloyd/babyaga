@@ -36,7 +36,7 @@ void BabyagaContent::resized()
 {
     // Row 1 · ENGINE ONE · EJCH            12 + 6×7 + 10 + 10 + 10 = 84 HP
     rack ({ &system, em[0].get(), em[1].get(), em[2].get(), em[3].get(), em[4].get(), em[5].get(), &texture, &hybrid, &ejchMaster }, kRow1Y);
-    // Row 2 · ENGINE TWO · ZED + perform   18 + 18 + 18 + 14 + 16 = 84 HP
+    // Row 2 · ENGINE TWO · ZED + perform   20 + 20 + 20 + 12 + 12 = 84 HP
     rack ({ zed[0].get(), zed[1].get(), zed[2].get(), &zedMaster, &perform }, kRow2Y);
 }
 

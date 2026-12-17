@@ -314,6 +314,11 @@ const uint8_t* glyph (juce::juce_wchar ch)
         { '|', { 0x04,0x04,0x04,0x04,0x04,0x04,0x04 } }, { '_', { 0x00,0x00,0x00,0x00,0x00,0x00,0x1F } },
     };
     if (ch == 0x00B7) ch = '.';                       // middle dot
+    switch (ch) { case 0x0106: case 0x0107: case 0x010C: case 0x010D: ch = 'C'; break;   // Ć ć Č č
+                  case 0x0160: case 0x0161: ch = 'S'; break;                              // Š š
+                  case 0x017D: case 0x017E: ch = 'Z'; break;                              // Ž ž
+                  case 0x0110: case 0x0111: ch = 'D'; break;                              // Đ đ
+                  default: break; }
     if (ch == 0x00B3) ch = '3';                       // superscript three
     if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
     for (const auto& gl : table) if ((juce::juce_wchar) gl.c == ch) return gl.r;
