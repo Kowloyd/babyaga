@@ -11,6 +11,10 @@ macOS builds are universal binaries (Apple Silicon arm64 + Intel x86_64) by defa
 ![GUI preview](docs/images/gui_preview_100.png)
 *Static preview rendered from the same layout coordinates as `Source/gui/` (not a screenshot of a running plugin).*
 
+[![build](https://github.com/Kowloyd/babyaga/actions/workflows/build.yml/badge.svg)](https://github.com/Kowloyd/babyaga/actions/workflows/build.yml)
+
+Every push is built and tested automatically on macOS (universal), Windows and Linux. The workflow runs ctest, pluginval and auval and uploads the plugins as artifacts (see `.github/workflows/build.yml`).
+
 ## Repository layout
 
 ```
@@ -36,7 +40,7 @@ Requirements: Xcode 15+ (command line tools), CMake ≥ 3.22, Git.
 ```bash
 cd BABYAGA
 # optional but recommended: pin JUCE locally instead of fetching on every clean configure
-git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git JUCE
+git clone --depth 1 --branch 8.0.15 https://github.com/juce-framework/JUCE.git JUCE
 
 cmake -B build -G Xcode                 # universal arm64 + x86_64 by default
 cmake --build build --config Release

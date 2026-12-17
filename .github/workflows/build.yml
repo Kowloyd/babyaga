@@ -1,0 +1,115 @@
+# BABYAGA — continuous build & test on macOS (universal), Windows and Linux.
+# Every push / pull request:
+#   1. builds VST3 + Standalone (+ AU on macOS) in Release
+#   2. runs the platform-independent DSP test-suites (ctest)
+#   3. validates the plugin with pluginval (and auval on macOS)
+#   4. uploads the built plugins as downloadable artifacts
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (universal arm64 + x86_64)
+            os: macos-14
+            pluginval: pluginval_macOS.zip
+            configure: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          - name: Windows (x64)
+            os: windows-latest
+            pluginval: pluginval_Windows.zip
+            configure: -G "Visual Studio 17 2022" -A x64
+          - name: Linux (x64)
+            os: ubuntu-22.04
+            pluginval: pluginval_Linux.zip
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev libfreetype6-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev \
+            libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb
+
+      - name: Cache JUCE download
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure
+        shell: bash
+        run: cmake -B build ${{ matrix.configure }}
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config Release --parallel 4
+
+      - name: DSP tests
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Locate artefacts
+        id: art
+        shell: bash
+        run: |
+          VST3=$(find build -type d -name "*.vst3" -path "*Release*" | head -1)
+          echo "vst3=$VST3" >> "$GITHUB_OUTPUT"
+          echo "VST3: $VST3"
+          find build -path "*BABYAGA_artefacts*" -maxdepth 4 | head -40
+
+      - name: pluginval (VST3)
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
+          unzip -q -o pluginval.zip -d pluginval
+          if [ "$RUNNER_OS" == "macOS" ]; then PV=pluginval/pluginval.app/Contents/MacOS/pluginval
+          elif [ "$RUNNER_OS" == "Windows" ]; then PV=pluginval/pluginval.exe
+          else PV=pluginval/pluginval; chmod +x "$PV"; fi
+          ARGS="--strictness-level 5 --validate-in-process --timeout-ms 300000 --output-dir pluginval-logs"
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            xvfb-run -a "$PV" $ARGS --validate "${{ steps.art.outputs.vst3 }}"
+          else
+            "$PV" $ARGS --validate "${{ steps.art.outputs.vst3 }}"
+          fi
+
+      - name: auval (AU, macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          COMP=$(find build -type d -name "*.component" -path "*Release*" | head -1)
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$COMP" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -a | grep -i babyaga || true
+          auval -strict -v aumu Bbya F51x
+
+      - name: Upload plugins
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BABYAGA-${{ runner.os }}
+          path: |
+            build/**/BABYAGA_artefacts/Release/VST3
+            build/**/BABYAGA_artefacts/Release/AU
+            build/**/BABYAGA_artefacts/Release/Standalone
+            pluginval-logs
+          if-no-files-found: warn

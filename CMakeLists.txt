@@ -16,7 +16,7 @@ set (CMAKE_CXX_STANDARD_REQUIRED ON)
 # ---------------------------------------------------------------------------
 # JUCE: use a local checkout if present (./JUCE or -DJUCE_DIR=...), otherwise fetch.
 # ---------------------------------------------------------------------------
-set (BABYAGA_JUCE_TAG "8.0.6" CACHE STRING "JUCE git tag to fetch when no local copy is found")
+set (BABYAGA_JUCE_TAG "8.0.15" CACHE STRING "JUCE git tag to fetch when no local copy is found")
 if (DEFINED JUCE_DIR)
     add_subdirectory (${JUCE_DIR} JUCE EXCLUDE_FROM_ALL)
 elseif (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt)
