@@ -25,7 +25,7 @@ Source/plugin/            JUCE AudioProcessor + single-table parameter system
 Source/gui/               industrial LookAndFeel, widgets, panels, scalable editor
 Resources/Fonts/          Montserrat (OFL) static instances
 tests/dsp_tests.cpp       DSP test-suite + demo renderer (builds without JUCE)
-demos/                    WAV demos rendered by the test-suite
+demos/                    (not in git) WAV demos: ./dsp_tests demos
 docs/                     architecture, palette, MIDI notes, test report
 ```
 
