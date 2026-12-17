@@ -48,6 +48,7 @@ independent L/R filter states, stereo chorus.
 | Ribbon (pitch / glide / filter / modulation / morph) | `BabyagaSynth.h` |
 | Intelligent RANDOM (per module, per engine, global) | `dsp/Randomizer.h`, `PluginProcessor::randomize` |
 | Arpeggiators (EJCH + 3 × ZED) and note routing | `dsp/core/Arpeggiator.h`, `BabyagaSynth::routeBlock` |
+| Matrix Looper | `dsp/ejch/MatrixLooper.h`, tap in `EjchEngine::render`, `PluginProcessor::looperCommand` |
 | Parameters / state save | `plugin/Parameters.*`, `PluginProcessor.cpp` |
 | GUI (two-row 84 HP Eurorack case) | `gui/*` |
 
@@ -114,7 +115,7 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | Output safety (DC block, limiter, NaN guard) | ✅ implemented + tested |
 | Main GUI: Eurorack case, 2 × 84 HP rows, industrial faceplates, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
 | EJCH arpeggiator + 3 ZED arpeggiators (Juno-60 style, DAW-locked, swing, hold/latch, link, MIDI out) | ✅ DSP implemented + tested · ✅ GUI: ARP flip page (v0.5) |
-| Matrix looper | ⏳ Phase 3b |
+| Matrix Looper (EJCH sources, DAW-locked, feedback, resolution, MIDI CC 80–83) | ✅ DSP + tests + GUI LOOP page (v0.6) |
 | FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
 | Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
 | ZED EDIT pages, serial/parallel routing inside ZED | ⏳ Phase 4 |
@@ -171,3 +172,33 @@ reference; the code is original.
   holds ON, MIDI, DIRECTION, OCTAVES, DIVISION, GATE, SWING, RATE, SYNC, HOLD and LATCH. EJCH also has SOURCES, and
   DURMITOR also has LINK ALL. The module name stays visible on both pages. The page is view state only: it is not a
   parameter and is not saved in presets. See `docs/images/gui_preview_arp_150.png`.
+
+## 9. Matrix Looper (v0.6)
+
+* **Input.** Any EJCH source, selected in the SOURCE dropdown: ALL · EM MODULES · TEXTURE · HYBRID PM · EM 1–6. The
+  signal is tapped inside the EJCH voices before the master volume. The looper's own output is added after the engine, so
+  it can never reach its own input, which rules out an invalid feedback loop.
+* **SYNC on.** The length is 1/2, 1, 2, 4 or 8 bars at the host tempo. While the host plays, the play/record head is
+  computed from the host ppq position (rounded, so it never jitters by a sample). With the host stopped, it follows a free
+  clock at the host tempo.
+* **SYNC off.** The first take sets the length: REC starts it, and REC off or PLAY closes the loop. With a RESOLUTION grid,
+  the length is rounded to that grid.
+* **RESOLUTION** (OFF · 1/16 · 1/8 · 1/4 · 1 BAR) quantises when recording starts and stops.
+* **FEEDBACK.** While overdubbing, the old material is multiplied by FEEDBACK and passes through a tape-like tone that
+  darkens as feedback rises. A soft knee (linear up to ±0.8) keeps it bounded, so repeated passes build up evolving
+  textures. Tested: at 0.5 each pass is 0.50 × the previous one; at 1.0 a 10 s overdub stays below 1.0.
+* **Transport.** REC, PLAY, STOP and CLR work the same from the GUI and from MIDI: CC 80 REC (toggle), CC 81 PLAY
+  (toggle), CC 82 STOP, CC 83 CLEAR, each at value ≥ 64. Pressing REC also switches the looper and PLAY on. CLEAR runs in
+  chunks of at most 1 MB per audio block.
+* **Memory.** Stereo float, up to 64 s and at most 8.4 M samples per channel (≈ 64 MB), allocated in `prepareToPlay`.
+  Nothing is allocated on the audio thread.
+* **GUI.** The **LOOP** cap on EJCH MASTER (next to RND and ARP) flips the faceplate to the looper page:
+  - ON and SYNC
+  - an 8 × 4 matrix (recorded cells glow with their level; the playhead cell is bright, and amber while recording)
+  - a status line
+  - REC, PLAY, STOP and CLR
+  - LENGTH, RESOLUTION, FEEDBACK, VOL and SOURCE
+
+  See `docs/images/gui_preview_loop_150.png`.
+* **Not yet.** The loop audio is not saved with the session or with presets (only the settings are). Saving it needs a
+  decision, because it can add up to 64 MB to a session.

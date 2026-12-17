@@ -40,6 +40,7 @@ public:
         outDcL.prepare (sampleRate); outDcR.prepare (sampleRate);
         volSm.prepare (sampleRate, 20.0f);
         ejchArp.prepare (sampleRate);
+        looper.prepare (sampleRate);
         for (auto& a : zedArp) a.prepare (sampleRate);
         routed.reserve ((size_t) std::max (4096, maxBlock * 4));
     }
@@ -50,6 +51,7 @@ public:
         applyRibbonToParams (params);
         ejch.setParams (params); zed.setParams (params);
         ejchArp.setParams (params.ejchArp);
+        looper.setParams (params.looper);
         for (int i = 0; i < kNumZedModules; ++i)
             zedArp[(size_t) i].setParams (params.zedArpLink ? params.zedArp[0] : params.zedArp[(size_t) i]);
     }
@@ -59,6 +61,9 @@ public:
                   const MidiEvent* ev, int numEv, std::vector<OutMidiEvent>* midiOut = nullptr)
     {
         std::fill (outL, outL + n, 0.0f); std::fill (outR, outR + n, 0.0f);
+        const int nTap = std::min (n, (int) scratchL.size());
+        std::fill (scratchL.begin(), scratchL.begin() + nTap, 0.0f); std::fill (scratchR.begin(), scratchR.begin() + nTap, 0.0f);
+        tapOffset = 0;
         applyGlobalControls();
         routeBlock (n, t, ev, numEv, midiOut);
         const int numR = (int) routed.size();
@@ -67,10 +72,14 @@ public:
         {
             while (e < numR && routed[(size_t) e].sampleOffset <= pos) handle (routed[(size_t) e++]);
             const int next = e < numR ? std::min (n, std::max (pos + 1, routed[(size_t) e].sampleOffset)) : n;
+            tapOffset = pos;
             renderSegment (outL + pos, outR + pos, next - pos, t, t.ppqAtStart + t.ppqPerSample() * pos);
             pos = next;
         }
         while (e < numR) handle (routed[(size_t) e++]);
+
+        // Matrix Looper: records the tapped EJCH sources, plays back into the output (never into its own input)
+        if (params.global.ejchOn && n <= nTap) looper.process (scratchL.data(), scratchR.data(), outL, outR, n, t);
 
         // self-oscillator MIDI OUT (note changes reported at block start)
         if (midiOut && params.ejch.selfOsc && params.ejch.selfMidiOut)
@@ -250,7 +259,12 @@ private:
     void renderSegment (float* L, float* R, int n, const Transport& t, double ppq)
     {
         if (n <= 0) return;
-        if (params.global.ejchOn) ejch.render (L, R, n, t, ppq);
+        if (params.global.ejchOn)
+        {
+            const bool tap = params.looper.on && tapOffset + n <= (int) scratchL.size();
+            ejch.render (L, R, n, t, ppq, tap ? scratchL.data() + tapOffset : nullptr, tap ? scratchR.data() + tapOffset : nullptr,
+                         arpTargetMask (params.looper.source));
+        }
         if (params.global.zedOn)  zed.render (L, R, n);
     }
 
@@ -261,6 +275,11 @@ private:
     Arpeggiator ejchArp;
     std::array<Arpeggiator, kNumZedModules> zedArp;
     std::vector<MidiEvent> routed;
+    MatrixLooper looper;
+    int tapOffset = 0;
+public:
+    const MatrixLooper& getLooper() const { return looper; }
+private:
     std::vector<float> scratchL, scratchR;
     float bend = 0.0f, modWheel = 0.0f;
     float limEnv = 0.0f, limRelease = 0.999f;

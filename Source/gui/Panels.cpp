@@ -121,7 +121,71 @@ void Panel::setPage (int p)
 {
     page = p;
     for (auto& [c, pg] : pageOf) c->setVisible (pg == p);
+    arpButton.setToggleState (p == 1, juce::dontSendNotification);
+    loopButton.setToggleState (p == 2, juce::dontSendNotification);
     repaint();
+}
+
+// --------------------------------------------------------------- LOOP page
+void Panel::buildLoopPage()
+{
+    hasLoopPage = true;
+    buildPage = 2;
+    loop.on   = &toggle ("loop_on", "", "lamp");
+    loop.sync = &toggle ("loop_sync", "SYNC", "cap");
+    loop.rec  = &toggle ("loop_rec", "REC", "cap");
+    loop.play = &toggle ("loop_play", "PLAY", "cap");
+    loop.stop = buttons.add (new CapButton ("STOP", Palette::aluShade));
+    loop.clr  = buttons.add (new CapButton ("CLR", Palette::zoneRed));
+    for (auto* b : { loop.stop, loop.clr }) { addAndMakeVisible (b); assign (b); }
+    loop.len  = &combo ("loop_len");
+    loop.res  = &combo ("loop_res");
+    loop.fb   = &knob ("loop_fb", "FEEDBACK");
+    loop.vol  = &knob ("loop_vol", "VOL");
+    loop.src  = &combo ("loop_src");
+    addAndMakeVisible (loopMatrix); assign (&loopMatrix);
+    buildPage = 0;
+
+    // REC / PLAY / STOP / CLEAR go through the processor so GUI and MIDI CC 80–83 behave identically
+    loop.rec->setClickingTogglesState (false);
+    loop.play->setClickingTogglesState (false);
+    loop.rec->onClick  = [this] { ctx.proc.looperCommand (BabyagaProcessor::LoopCmd::Rec);  if (ctx.onTouch) ctx.onTouch ("LOOPER", "REC"); };
+    loop.play->onClick = [this] { ctx.proc.looperCommand (BabyagaProcessor::LoopCmd::Play); if (ctx.onTouch) ctx.onTouch ("LOOPER", "PLAY"); };
+    loop.stop->onClick = [this] { ctx.proc.looperCommand (BabyagaProcessor::LoopCmd::Stop); if (ctx.onTouch) ctx.onTouch ("LOOPER", "STOP"); };
+    loop.clr->onClick  = [this] { ctx.proc.looperCommand (BabyagaProcessor::LoopCmd::Clear); if (ctx.onTouch) ctx.onTouch ("LOOPER", "CLEAR"); };
+
+    loopButton.getProperties().set ("style", "cap");
+    loopButton.setClickingTogglesState (true);
+    loopButton.setTooltip ("Flip the panel to the Matrix Looper");
+    loopButton.onClick = [this] { setPage (loopButton.getToggleState() ? 2 : 0); };
+    addAndMakeVisible (loopButton);
+    setPage (0);
+}
+
+void Panel::layoutLoopPage (juce::Rectangle<int> btn)
+{
+    if (! hasLoopPage) return;
+    loopButton.setBounds (btn);
+    const int w = getWidth(), m = 8, half = (w - 2 * m - 6) / 2;
+    place (*loop.on, 20, 74, 14);
+    loop.sync->setBounds (w - 52, 66, 44, 15);
+    loopMatrix.setBounds (m, 86, w - 2 * m, 72);
+    const int q = (w - 2 * m - 9) / 4;
+    loop.rec->setBounds (m, 164, q, 16);  loop.play->setBounds (m + q + 3, 164, q, 16);
+    loop.stop->setBounds (m + 2 * (q + 3), 164, q, 16); loop.clr->setBounds (m + 3 * (q + 3), 164, q, 16);
+    loop.len->setBounds (m, 198, half, 18); loop.res->setBounds (m + half + 6, 198, half, 18);
+    place (*loop.fb, col (0, 2), 246, 36); place (*loop.vol, col (1, 2), 246, 36);
+    loop.src->setBounds (m, 292, w - 2 * m, 18);
+}
+
+void Panel::paintLoopDecor (juce::Graphics& g)
+{
+    const float w = (float) getWidth();
+    divider (g, 58, "MATRIX LOOPER");
+    Draw::engraved (g, "ON", { 30, 69, 40, 10 }, light, 8.0f, juce::Justification::centredLeft);
+    Draw::engraved (g, "LENGTH", { 8, 187, w * 0.5f, 10 }, light, 7.4f, juce::Justification::centredLeft);
+    Draw::engraved (g, "RESOLUTION", { w * 0.5f + 3, 187, w * 0.5f, 10 }, light, 7.4f, juce::Justification::centredLeft);
+    Draw::engraved (g, "SOURCE", { 8, 281, w - 16, 10 }, light, 7.4f, juce::Justification::centredLeft);
 }
 
 void Panel::layoutArpPage (juce::Rectangle<int> btn)
@@ -163,7 +227,7 @@ void Panel::paint (juce::Graphics& g)
         Draw::engraved (g, text, { b.getCentreX() - 32.0f, b.getBottom() - 1.0f, 64.0f, 10.0f }, light, 8.4f);
     }
     paintHeader (g);
-    if (page == 1) paintArpDecor (g); else paintDecor (g);
+    if (page == 1) paintArpDecor (g); else if (page == 2) paintLoopDecor (g); else paintDecor (g);
 }
 
 // ================================================================== SYSTEM
@@ -337,13 +401,27 @@ EjchMasterPanel::EjchMasterPanel (UiContext& c) : Panel (c, Material::Aluminium,
     freq  = &knob ("self_freq", "FREQ");
     rate  = &knob ("self_rate", "RATE", true);
     buildArpPage ("earp", true, false);
+    buildLoopPage();
+    startTimerHz (30);
+}
+
+void EjchMasterPanel::timerCallback()
+{
+    if (page != 2) return;
+    const auto& lp = ctx.proc.looper();
+    std::array<float, 32> cells {};
+    for (int i = 0; i < 32; ++i) cells[(size_t) i] = lp.cells[(size_t) i].load();
+    const int len = (int) ctx.apvts.getRawParameterValue ("loop_len")->load();
+    const bool sync = ctx.apvts.getRawParameterValue ("loop_sync")->load() > 0.5f;
+    loopMatrix.setState (cells, lp.position.load(), lp.state.load(), sync ? juce::String (loopLengthName (len)) : juce::String ("FREE"));
 }
 
 void EjchMasterPanel::resized()
 {
     const int w = getWidth();
-    rnd->setBounds (8, 34, 40, 16);
-    layoutArpPage ({ w - 48, 34, 40, 16 });
+    rnd->setBounds (6, 34, 36, 16);
+    layoutArpPage ({ 45, 34, 37, 16 });
+    layoutLoopPage ({ 85, 34, 36, 16 });
     place (*morph, 40, 86, 50); place (*spread, (float) w - 28, 74, 32); place (*vol, (float) w - 28, 122, 32);
     place (*glide, 20, 168, 14); place (*gtime, 64, 166, 30); place (*gpitch, (float) w - 22, 166, 30);
     for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 214, 24);

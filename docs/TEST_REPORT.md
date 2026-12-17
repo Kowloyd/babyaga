@@ -108,3 +108,31 @@ ALL ARP TESTS PASSED — 0 failure(s)
 ```
 
 CPU check: the full-load benchmark measured 27–38 % of one core for both v0.4 and v0.5 on this shared machine. The spread comes from machine load; the arpeggiator stage adds no measurable cost.
+
+## Matrix Looper tests (v0.6)
+
+`c++ -std=c++17 -O2 -ISource tests/looper_tests.cpp -o looper_tests && ./looper_tests` — GCC 0 warnings, Clang syntax-clean.
+
+```
+Matrix Looper · tempo-synced
+  loop replays the recorded bar                      OK   bar1 0.064726  bar2 0.081081
+  replay is phase-locked to the bar (correlation)    OK   0.996916
+  bar 3 identical to bar 2 (feedback 1, no input)    OK   
+  loop length = 1 bar at 120 BPM                     OK   96000
+  FEEDBACK 0.5: each overdub pass ≈ half level     OK   ratio 0.500597
+  RESOLUTION 1 BAR quantises punch-in                OK   0 → 4
+Matrix Looper · free (first take defines length)
+  first take length (no grid)                        OK   72192
+  first take rounded to RESOLUTION grid (1/4)        OK   72000
+Matrix Looper · clear, source, safety
+  CLEAR empties the loop                             OK   rms 0.000000
+  SOURCE select: only the chosen sources are recorded OK   rms 0.000001
+  10 s overdub at FEEDBACK 1 stays bounded           OK   peak 0.724798
+
+ALL LOOPER TESTS PASSED — 0 failure(s)
+```
+
+The first run of these tests found two real defects, both fixed:
+
+1. The play head could jitter by one sample, because the floating-point ppq position was truncated to an index. It is now rounded. Bar-to-bar correlation went from 0.906 to 0.997.
+2. The feedback limiter compressed normal levels, which gave a 0.66 per-pass ratio instead of 0.50. It now uses a soft knee that is linear up to ±0.8.

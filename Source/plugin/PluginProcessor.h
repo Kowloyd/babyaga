@@ -45,6 +45,10 @@ public:
     std::atomic<int>   activeVoices { 0 };
     std::atomic<double> hostBpm { 120.0 };
     std::atomic<bool>  hostPlaying { false };
+    const bby::MatrixLooper& looper() const { return synth.getLooper(); }
+    /** Looper transport commands (GUI buttons and MIDI CC 80–83). */
+    enum class LoopCmd { Rec, Play, Stop, Clear };
+    void looperCommand (LoopCmd);
 
 private:
     bby::params::Binder binder;
@@ -54,6 +58,8 @@ private:
     std::vector<bby::OutMidiEvent> midiOut;
     bby::Randomizer randomizer;
     double lastPpq = 0.0;
+    std::atomic<bool> clearPulse { false };
+    void setParam (const char* id, bool on);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BabyagaProcessor)
 };

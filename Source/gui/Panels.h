@@ -58,6 +58,20 @@ protected:
     void layoutArpPage (juce::Rectangle<int> arpButtonBounds);
     void paintArpDecor (juce::Graphics&);
     void setPage (int p);
+    struct LoopPage
+    {
+        juce::ToggleButton *on {}, *sync {}, *rec {}, *play {};
+        CapButton *stop {}, *clr {};
+        juce::ComboBox *len {}, *res {}, *src {};
+        juce::Slider *fb {}, *vol {};
+    };
+    void buildLoopPage();
+    void layoutLoopPage (juce::Rectangle<int> loopButtonBounds);
+    void paintLoopDecor (juce::Graphics&);
+    bool hasLoopPage = false;
+    LoopPage loop;
+    juce::ToggleButton loopButton { "LOOP" };
+    LoopMatrix loopMatrix;
     void assign (juce::Component* c) { pageOf[c] = buildPage; }
     int page = 0, buildPage = 0;
     bool hasArpPage = false;
@@ -148,7 +162,7 @@ private:
     CapButton* rnd {};
 };
 
-class EjchMasterPanel : public Panel
+class EjchMasterPanel : public Panel, private juce::Timer
 {
 public:
     explicit EjchMasterPanel (UiContext&);
@@ -156,6 +170,7 @@ public:
 private:
     void paintDecor (juce::Graphics&) override;
     void paintHeader (juce::Graphics&) override;
+    void timerCallback() override;
     juce::Slider *morph {}, *spread {}, *vol {}, *gtime {}, *gpitch {}, *freq {}, *rate {};
     std::array<juce::Slider*, 4> env {};
     juce::ToggleButton *glide {}, *sOn {}, *sSync {}, *sQnt {}, *sMidi {};

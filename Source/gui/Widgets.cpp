@@ -382,6 +382,43 @@ void MatrixDisplay::paint (juce::Graphics& g)
     g.setGradientFill (refl); g.fillRoundedRectangle (glass, 2.0f);
 }
 
+// ========================================================= LoopMatrix ===
+void LoopMatrix::setState (const std::array<float, 32>& cells, float position, int state, const juce::String& lengthText)
+{
+    if (cells == level && std::abs (position - pos) < 1.0e-4f && state == st && lengthText == lenText) return;
+    level = cells; pos = position; st = state; lenText = lengthText;
+    repaint();
+}
+
+void LoopMatrix::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    Draw::well (g, r, 3.0f);
+    auto glass = r.reduced (3.0f);
+    g.setColour (Palette::glass); g.fillRoundedRectangle (glass, 2.0f);
+    auto grid = glass.reduced (4.0f).withTrimmedBottom (12.0f);
+    const float cw = grid.getWidth() / 8.0f, ch = grid.getHeight() / 4.0f;
+    const int head = juce::jlimit (0, 31, (int) (pos * 32.0f));
+    const bool recording = st == 3 || st == 4;
+    for (int i = 0; i < 32; ++i)
+    {
+        auto c = juce::Rectangle<float> (grid.getX() + cw * (float) (i % 8), grid.getY() + ch * (float) (i / 8), cw, ch).reduced (1.4f);
+        const float lv = std::sqrt (juce::jlimit (0.0f, 1.0f, level[(size_t) i]));
+        juce::Colour col = Palette::phosphorDim;
+        if (lv > 0.01f) col = Palette::phosphorDim.interpolatedWith (Palette::phosphor, 0.35f + 0.55f * lv);
+        if (st >= 2 && st <= 4 && i == head)
+        {
+            col = recording ? Palette::amberGlow : Palette::phosphor.brighter (0.4f);
+            g.setColour (col.withAlpha (0.25f)); g.fillRoundedRectangle (c.expanded (1.6f), 2.0f);   // bloom
+        }
+        g.setColour (col); g.fillRoundedRectangle (c, 1.2f);
+    }
+    static const char* names[] { "EMPTY", "STOPPED", "PLAY", "REC", "OVERDUB", "CLEAR" };
+    auto status = glass.reduced (5.0f, 2.0f).removeFromBottom (9.0f);
+    Draw::matrixText (g, names[juce::jlimit (0, 5, st)], status, 0.95f, juce::Justification::centredLeft, false);
+    Draw::matrixText (g, lenText, status, 0.95f, juce::Justification::right, false);
+}
+
 // ======================================================== AnalogMeter ===
 void AnalogMeter::setLevel (float lin)
 {

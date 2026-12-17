@@ -28,6 +28,22 @@ void BabyagaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
 
+    // ---- looper MIDI control: CC80 REC · CC81 PLAY · CC82 STOP · CC83 CLEAR (value ≥ 64) ----
+    if (clearPulse) { setParam ("loop_clear", false); clearPulse = false; }
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        if (m.isController() && m.getControllerValue() >= 64)
+            switch (m.getControllerNumber())
+            {
+                case 80: looperCommand (LoopCmd::Rec); break;
+                case 81: looperCommand (LoopCmd::Play); break;
+                case 82: looperCommand (LoopCmd::Stop); break;
+                case 83: looperCommand (LoopCmd::Clear); break;
+                default: break;
+            }
+    }
+
     // ---- parameters (lock-free) --------------------------------------------
     binder.pull (snapshot);
     synth.setParams (snapshot);
@@ -101,6 +117,29 @@ void BabyagaProcessor::randomize (bby::params::Section s)
         case S::Global: randomizer.all (p); break;
     }
     binder.push (apvts, p);
+}
+
+void BabyagaProcessor::setParam (const char* id, bool on)
+{
+    if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (on ? 1.0f : 0.0f);
+}
+
+void BabyagaProcessor::looperCommand (LoopCmd c)
+{
+    auto get = [this] (const char* id) { return apvts.getRawParameterValue (id)->load() > 0.5f; };
+    switch (c)
+    {
+        case LoopCmd::Rec:
+        {
+            const bool rec = ! get ("loop_rec");
+            setParam ("loop_rec", rec);
+            if (rec) { setParam ("loop_on", true); setParam ("loop_play", true); }   // recording implies playback afterwards
+            break;
+        }
+        case LoopCmd::Play:  setParam ("loop_play", ! get ("loop_play")); break;
+        case LoopCmd::Stop:  setParam ("loop_rec", false); setParam ("loop_play", false); break;
+        case LoopCmd::Clear: setParam ("loop_clear", true); clearPulse = true; break;   // released on the next block
+    }
 }
 
 void BabyagaProcessor::getStateInformation (juce::MemoryBlock& dest)

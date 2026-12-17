@@ -182,9 +182,11 @@ void IndustrialLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool,
     Draw::well (g, r, 2.5f);
     auto glass = r.reduced (2.0f);
     g.setColour (Palette::glass); g.fillRoundedRectangle (glass, 1.5f);
-    const float pitch = juce::jlimit (0.9f, 1.6f, (glass.getHeight() - 4.0f) / 8.0f);
     auto textArea = glass.reduced (4.0f, 0.0f).withTrimmedRight (8.0f);
     auto text = box.getText().toUpperCase();
+    // dot pitch from the box height, shrunk (down to 0.8) so short values fit narrow boxes
+    float pitch = juce::jlimit (0.9f, 1.6f, (glass.getHeight() - 4.0f) / 8.0f);
+    if (text.isNotEmpty()) pitch = juce::jmax (0.8f, juce::jmin (pitch, textArea.getWidth() / ((float) text.length() * 6.0f - 1.0f)));
     // trim to fit
     while (text.isNotEmpty() && Draw::matrixTextWidth (text, pitch) > textArea.getWidth()) text = text.dropLastCharacters (1);
     Draw::matrixText (g, text, textArea, pitch, juce::Justification::centredLeft, false);

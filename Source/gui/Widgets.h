@@ -48,6 +48,18 @@ private:
     float pitch = 2.0f;
 };
 
+/** 8 × 4 dot-matrix view of the looper: recorded cells glow with their level, the playhead
+    cell is bright (amber while recording), status line underneath. Fed from atomics by a timer. */
+class LoopMatrix : public juce::Component
+{
+public:
+    void setState (const std::array<float, 32>& cells, float position, int state, const juce::String& lengthText);
+    void paint (juce::Graphics&) override;
+private:
+    std::array<float, 32> level {};
+    float pos = 0.0f; int st = 0; juce::String lenText;
+};
+
 /** Cream-faced moving-needle meter (photo 1 "CHAMBER CURRENT" style). */
 class AnalogMeter : public juce::Component
 {

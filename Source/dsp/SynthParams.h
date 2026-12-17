@@ -5,6 +5,7 @@
 #pragma once
 #include "core/Envelope.h"
 #include "core/Arpeggiator.h"
+#include "ejch/MatrixLooper.h"
 #include <array>
 
 namespace bby
@@ -124,5 +125,6 @@ struct SynthParams
     int              ejchArpTarget = 0;     // see arpTargetMask
     std::array<ArpParams, kNumZedModules> zedArp;
     bool             zedArpLink = false;    // DURMITOR arp drives all three (shared settings + phase)
+    LooperParams     looper;
 };
 } // namespace bby

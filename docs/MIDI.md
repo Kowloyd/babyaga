@@ -7,6 +7,7 @@
 * CC1 mod wheel → ZED vibrato depth (5.5 Hz, up to ±0.6 st).
 * CC64 sustain (per voice pool, released voices are held correctly).
 * CC120 / CC123 all sound / notes off.
+* Matrix Looper: CC80 REC · CC81 PLAY · CC82 STOP · CC83 CLEAR (value ≥ 64). Full MIDI Learn comes in Phase 5.
 * DAW sync: tempo, transport state and ppq position are read every block. Module clocks run from the ppq position for
   each sample while the host plays, so tempo changes during playback stay in phase. When the host is stopped they run
   free at the host tempo.

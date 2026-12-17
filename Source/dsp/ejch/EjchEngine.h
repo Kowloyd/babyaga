@@ -54,9 +54,10 @@ public:
 
     const SynthParams* params = nullptr;
 
-    inline void render (EjchShared& sh, float& L, float& R) noexcept
+    /** L/R: full voice output. tL/tR: only the sources in `tapMask` (looper input). */
+    inline void render (EjchShared& sh, float& L, float& R, float& tL, float& tR, uint8_t tapMask) noexcept
     {
-        L = R = 0.0f;
+        L = R = tL = tR = 0.0f;
         if (! isActive()) return;
         const auto& p = *sh.p;
         env.setParams (p.ejch.env);
@@ -72,20 +73,24 @@ public:
                 EmCtx c = sh.ctx[(size_t) i];
                 c.f0 = clampf (baseHz * sh.tuneRatio[(size_t) i], 8.0f, 18000.0f);
                 float l, r; em[(size_t) i].render (p.em[(size_t) i].model, c, l, r);
-                L += l * sh.gainL[(size_t) i]; R += r * sh.gainR[(size_t) i];
+                l *= sh.gainL[(size_t) i]; r *= sh.gainR[(size_t) i];
+                L += l; R += r;
+                if (tapMask & (1u << i)) { tL += l; tR += r; }
             }
             if (p.texture.on && (mask & 0x40))
             {
                 float l, r;
                 tex.render (p.texture, clampf (baseHz * sh.texRatio, 8.0f, 16000.0f), sh.texPhase, sh.texTrig, sh.texLfo, l, r);
                 L += l * p.texture.volume; R += r * p.texture.volume;
+                if (tapMask & 0x40) { tL += l * p.texture.volume; tR += r * p.texture.volume; }
             }
-            L *= e; R *= e;
+            L *= e; R *= e; tL *= e; tR *= e;
         }
         if (p.hybrid.on && (mask & 0x80))
         {
             float l, r; hyb.render (p.hybrid, baseHz * sh.hybRatio, l, r);
             L += l * vel; R += r * vel;
+            if (tapMask & 0x80) { tL += l * vel; tR += r * vel; }
         }
     }
 
@@ -137,8 +142,10 @@ public:
     int selfOscMidiNote() const { return droneRunning ? currentDroneNote : -1; }
     int activeVoices() const { return pool.activeCount() + (droneRunning ? 1 : 0); }
 
-    /** Render `n` samples starting at transport position `ppq` (already offset for this segment). */
-    void render (float* outL, float* outR, int n, const Transport& t, double ppq)
+    /** Render `n` samples starting at transport position `ppq` (already offset for this segment).
+        If tapL/tapR are given, the sources in `tapMask` are also summed there (looper input, pre-volume). */
+    void render (float* outL, float* outR, int n, const Transport& t, double ppq,
+                 float* tapL = nullptr, float* tapR = nullptr, uint8_t tapMask = 0)
     {
         pool.servicePending();
         computeBlockTargets();
@@ -166,9 +173,10 @@ public:
 
             if (droneRetrig && clockFor (droneClockPh, cur.ejch.selfRate, tempoLocked, q, t.bpm)) { drone.release(); drone.start ({ currentDroneNote, 0.9f, 1 }, (float) currentDroneNote, true); }
 
-            float L = 0.0f, R = 0.0f, l, r;
-            for (auto& v : pool.voices) { v.render (sh, l, r); L += l; R += r; }
-            if (droneRunning || drone.isActive()) { drone.render (sh, l, r); L += l; R += r; }
+            float L = 0.0f, R = 0.0f, TL = 0.0f, TR = 0.0f, l, r, tl, tr;
+            for (auto& v : pool.voices) { v.render (sh, l, r, tl, tr, tapMask); L += l; R += r; TL += tl; TR += tr; }
+            if (droneRunning || drone.isActive()) { drone.render (sh, l, r, tl, tr, tapMask); L += l; R += r; TL += tl; TR += tr; }
+            if (tapL != nullptr) { tapL[i] += TL * 0.5f; tapR[i] += TR * 0.5f; }
 
             const float vol = cur.ejch.volume;
             outL[i] += dcL.process (L) * vol * 0.5f;

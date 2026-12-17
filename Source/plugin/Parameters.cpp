@@ -184,6 +184,23 @@ std::vector<Def> build()
     }
     B.b ("zarp_link", "ZED Arps Linked", false, [] (SynthParams& p) -> bool& { return p.zedArpLink; });
 
+    // ---- EJCH Matrix Looper --------------------------------------------------
+    {
+        juce::StringArray lens, res; for (int i = 0; i < 5; ++i) { lens.add (loopLengthName (i)); res.add (loopResName (i)); }
+        B.b ("loop_on", "Looper On", false, [] (SynthParams& p) -> bool& { return p.looper.on; });
+        B.b ("loop_rec", "Looper Record", false, [] (SynthParams& p) -> bool& { return p.looper.rec; });
+        B.b ("loop_play", "Looper Play", false, [] (SynthParams& p) -> bool& { return p.looper.play; });
+        B.b ("loop_clear", "Looper Clear", false, [] (SynthParams& p) -> bool& { return p.looper.clear; });
+        B.b ("loop_sync", "Looper Tempo Sync", true, [] (SynthParams& p) -> bool& { return p.looper.sync; });
+        B.c ("loop_len", "Looper Length", lens, 1, [] (SynthParams& p) -> int& { return p.looper.length; });
+        B.c ("loop_res", "Looper Resolution", res, 0, [] (SynthParams& p) -> int& { return p.looper.resolution; });
+        B.f ("loop_fb", "Looper Feedback", lin (0, 1), 0.85f, "", [] (SynthParams& p) -> float& { return p.looper.feedback; });
+        B.f ("loop_vol", "Looper Volume", lin (0, 1), 0.8f, "", [] (SynthParams& p) -> float& { return p.looper.volume; });
+        B.c ("loop_src", "Looper Source",
+             { "ALL SOURCES", "EM MODULES", "TEXTURE", "HYBRID PM", "EM 1", "EM 2", "EM 3", "EM 4", "EM 5", "EM 6" }, 0,
+             [] (SynthParams& p) -> int& { return p.looper.source; });
+    }
+
     // ---- Global ------------------------------------------------------------
     B.f ("g_vol", "Master Volume", lin (0, 1), D.global.masterVolume, "", [] (SynthParams& p) -> float& { return p.global.masterVolume; });
     B.f ("g_bend", "Pitch Bend Range", lin (0, 24, 1), 2.0f, "st", [] (SynthParams& p) -> float& { return p.global.bendRange; });
