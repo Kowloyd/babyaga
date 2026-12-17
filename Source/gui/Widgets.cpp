@@ -311,7 +311,7 @@ const uint8_t* glyph (juce::juce_wchar ch)
         { ')', { 0x08,0x04,0x02,0x02,0x02,0x04,0x08 } }, { '=', { 0x00,0x00,0x1F,0x00,0x1F,0x00,0x00 } },
         { '>', { 0x08,0x04,0x02,0x01,0x02,0x04,0x08 } }, { '<', { 0x02,0x04,0x08,0x10,0x08,0x04,0x02 } },
         { '*', { 0x00,0x04,0x15,0x0E,0x15,0x04,0x00 } }, { '\'',{ 0x0C,0x04,0x08,0x00,0x00,0x00,0x00 } },
-        { '|', { 0x04,0x04,0x04,0x04,0x04,0x04,0x04 } }, { '_', { 0x00,0x00,0x00,0x00,0x00,0x00,0x1F } },
+        { '|', { 0x04,0x04,0x04,0x04,0x04,0x04,0x04 } }, { '&', { 0x0C,0x12,0x14,0x08,0x15,0x12,0x0D } }, { '_', { 0x00,0x00,0x00,0x00,0x00,0x00,0x1F } },
     };
     if (ch == 0x00B7) ch = '.';                       // middle dot
     switch (ch) { case 0x0106: case 0x0107: case 0x010C: case 0x010D: ch = 'C'; break;   // Ć ć Č č
@@ -417,6 +417,72 @@ void LoopMatrix::paint (juce::Graphics& g)
     auto status = glass.reduced (5.0f, 2.0f).removeFromBottom (9.0f);
     Draw::matrixText (g, names[juce::jlimit (0, 5, st)], status, 0.95f, juce::Justification::centredLeft, false);
     Draw::matrixText (g, lenText, status, 0.95f, juce::Justification::right, false);
+}
+
+// ======================================================= RouteDiagram ===
+void RouteDiagram::setState (const float (&links)[3][3], int activeMask, int droppedMask, const bool (&outs)[3])
+{
+    bool changed = activeMask != active || droppedMask != dropped;
+    for (int a = 0; a < 3; ++a) { changed |= outs[a] != out[a]; for (int b = 0; b < 3; ++b) changed |= std::abs (links[a][b] - amt[a][b]) > 0.004f; }
+    if (! changed) return;
+    for (int a = 0; a < 3; ++a) { out[a] = outs[a]; for (int b = 0; b < 3; ++b) amt[a][b] = links[a][b]; }
+    active = activeMask; dropped = droppedMask;
+    repaint();
+}
+
+void RouteDiagram::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    Draw::well (g, r, 3.0f);
+    auto glass = r.reduced (3.0f);
+    g.setColour (Palette::glass); g.fillRoundedRectangle (glass, 2.0f);
+    const juce::Colour zone[3] { Palette::zoneOlive, Palette::zoneRed, Palette::zoneCream };
+    const char* tag[3] { "D", "L", "P" };
+    const juce::Point<float> node[3] { { glass.getX() + glass.getWidth() * 0.2f, glass.getY() + 20.0f },
+                                       { glass.getRight() - glass.getWidth() * 0.2f, glass.getY() + 20.0f },
+                                       { glass.getCentreX(), glass.getY() + glass.getHeight() * 0.52f } };
+    const juce::Point<float> mix { glass.getCentreX(), glass.getBottom() - 11.0f };
+    const float nr = 10.0f;
+
+    auto arrow = [&] (juce::Point<float> a, juce::Point<float> b, juce::Colour c, float thick, bool dashed, float bend)
+    {
+        const auto dir = (b - a) / a.getDistanceFrom (b);
+        a += dir * nr; b -= dir * (nr + 2.0f);
+        const juce::Point<float> normal { -dir.y, dir.x };
+        const auto ctrl = (a + b) * 0.5f + normal * bend;
+        juce::Path p; p.startNewSubPath (a); p.quadraticTo (ctrl, b);
+        g.setColour (c);
+        if (dashed) { const float d[] { 3.0f, 3.0f }; juce::Path dp; juce::PathStrokeType (thick).createDashedStroke (dp, p, d, 2); g.fillPath (dp); }
+        else g.strokePath (p, juce::PathStrokeType (thick, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        const auto tip = b, back = (ctrl - b) / ctrl.getDistanceFrom (b);
+        juce::Path head; head.addTriangle (tip, tip + back * 6.0f + juce::Point<float> (-back.y, back.x) * 3.2f, tip + back * 6.0f - juce::Point<float> (-back.y, back.x) * 3.2f);
+        g.fillPath (head);
+    };
+
+    // module → module links (curved so opposite directions stay apart)
+    for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+        {
+            if (a == b) continue;
+            const int bit = 1 << (a * 3 + b);
+            if (dropped & bit) arrow (node[a], node[b], Palette::zoneRed.brighter (0.2f), 1.2f, true, 9.0f);
+            else if (active & bit)
+                arrow (node[a], node[b], Palette::phosphor.withAlpha (0.35f + 0.65f * amt[a][b]), 1.0f + 2.0f * amt[a][b], false, 9.0f);
+        }
+    // outputs to MIX
+    for (int m = 0; m < 3; ++m)
+        if (out[m]) arrow (node[m], mix, Palette::amber.withAlpha (0.8f), 1.2f, false, m == 2 ? 0.0f : (m == 0 ? -6.0f : 6.0f));
+    g.setColour (Palette::amber.withAlpha (0.9f));
+    g.fillRoundedRectangle (juce::Rectangle<float> (26.0f, 11.0f).withCentre (mix), 3.0f);
+    Draw::matrixText (g, "MIX", juce::Rectangle<float> (26.0f, 11.0f).withCentre (mix).reduced (3.0f, 0.0f), 0.9f, juce::Justification::centred, false);
+
+    for (int m = 0; m < 3; ++m)
+    {
+        g.setColour (zone[m]); g.fillEllipse (juce::Rectangle<float> (nr * 2, nr * 2).withCentre (node[m]));
+        g.setColour (juce::Colours::black.withAlpha (0.5f)); g.drawEllipse (juce::Rectangle<float> (nr * 2, nr * 2).withCentre (node[m]), 1.0f);
+        g.setFont (Fonts::extraBold (12.0f)); g.setColour (Palette::gaugeInk);
+        g.drawText (tag[m], juce::Rectangle<float> (nr * 2, nr * 2).withCentre (node[m]), juce::Justification::centred, false);
+    }
 }
 
 // ======================================================== AnalogMeter ===

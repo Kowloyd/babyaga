@@ -46,6 +46,7 @@ public:
     std::atomic<double> hostBpm { 120.0 };
     std::atomic<bool>  hostPlaying { false };
     const bby::MatrixLooper& looper() const { return synth.getLooper(); }
+    const bby::ZedEngine& zed() const { return synth.getZed(); }
     /** Looper transport commands (GUI buttons and MIDI CC 80–83). */
     enum class LoopCmd { Rec, Play, Stop, Clear };
     void looperCommand (LoopCmd);

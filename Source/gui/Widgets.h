@@ -60,6 +60,19 @@ private:
     float pos = 0.0f; int st = 0; juce::String lenText;
 };
 
+/** ZED signal-routing diagram: three module nodes, link arrows (brightness = amount),
+    links dropped to break a cycle drawn dashed red, output feeds into MIX. */
+class RouteDiagram : public juce::Component
+{
+public:
+    void setState (const float (&links)[3][3], int activeMask, int droppedMask, const bool (&outs)[3]);
+    void paint (juce::Graphics&) override;
+private:
+    float amt[3][3] {};
+    int active = 0, dropped = 0;
+    bool out[3] { true, true, true };
+};
+
 /** Cream-faced moving-needle meter (photo 1 "CHAMBER CURRENT" style). */
 class AnalogMeter : public juce::Component
 {

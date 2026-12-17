@@ -123,7 +123,18 @@ void Panel::setPage (int p)
     for (auto& [c, pg] : pageOf) c->setVisible (pg == p);
     arpButton.setToggleState (p == 1, juce::dontSendNotification);
     loopButton.setToggleState (p == 2, juce::dontSendNotification);
+    editButton.setToggleState (p == 3, juce::dontSendNotification);
+    routeButton.setToggleState (p == 4, juce::dontSendNotification);
     repaint();
+}
+
+void Panel::addFlipButton (juce::ToggleButton& b, int pageIndex, const juce::String& tip)
+{
+    b.getProperties().set ("style", "cap");
+    b.setClickingTogglesState (true);
+    b.setTooltip (tip);
+    b.onClick = [this, &b, pageIndex] { setPage (b.getToggleState() ? pageIndex : 0); };
+    addAndMakeVisible (b);
 }
 
 // --------------------------------------------------------------- LOOP page
@@ -227,7 +238,10 @@ void Panel::paint (juce::Graphics& g)
         Draw::engraved (g, text, { b.getCentreX() - 32.0f, b.getBottom() - 1.0f, 64.0f, 10.0f }, light, 8.4f);
     }
     paintHeader (g);
-    if (page == 1) paintArpDecor (g); else if (page == 2) paintLoopDecor (g); else paintDecor (g);
+    if (page == 1) paintArpDecor (g);
+    else if (page == 2) paintLoopDecor (g);
+    else if (page >= 3) paintExtraPage (g, page);
+    else paintDecor (g);
 }
 
 // ================================================================== SYSTEM
@@ -464,6 +478,7 @@ ZedModulePanel::ZedModulePanel (UiContext& c, int index) : Panel (c, Material::G
     if (idx == 2) chorus = &combo ("z3_chorus");
     addAndMakeVisible (info); assign (&info);
     buildArpPage ("z" + juce::String (idx + 1) + "arp", false, idx == 0);
+    buildEditPage();
     info.setDotPitch (1.0f);
     startTimerHz (8);
 }
@@ -472,8 +487,11 @@ void ZedModulePanel::resized()
 {
     const int w = getWidth();
     place (*on, 20, 48, 14);
-    osc1->setBounds (36, 40, 56, 16); osc2->setBounds (96, 40, 56, 16); rnd->setBounds (w - 52, 40, 42, 16);
-    layoutArpPage ({ 156, 40, 42, 16 });
+    osc1->setBounds (34, 40, 46, 16); osc2->setBounds (83, 40, 46, 16);
+    editButton.setBounds (132, 40, 38, 16);
+    layoutArpPage ({ 173, 40, 36, 16 });
+    rnd->setBounds (212, 40, w - 220, 16);
+    layoutEditPage();
     if (chorus != nullptr) { info.setBounds (12, 62, w - 122, 20); chorus->setBounds (w - 104, 62, 92, 20); }
     else info.setBounds (12, 62, w - 24, 20);
     place (*vol, col (0, 4), 122, 46); place (*tune, col (1, 4), 122, 46); place (*glide, col (2, 4), 122, 46); place (*gtime, col (3, 4), 122, 46);
@@ -499,6 +517,58 @@ void ZedModulePanel::paintDecor (juce::Graphics& g)
     g.setColour (zone.withAlpha (0.5f)); g.drawHorizontalLine (90, 10.0f, (float) getWidth() - 10.0f);
 }
 
+void ZedModulePanel::buildEditPage()
+{
+    const auto pre = "z" + juce::String (idx + 1);
+    buildPage = 3;
+    const juce::String o1[] { "_wave", "_o1oct", "_o1fine", "_o1lvl", "_noise" }, o2[] { "_o2wave", "_o2oct", "_o2fine", "_o2lvl", "_drive" };
+    const char* c1[] { "WAVE 1", "OCT 1", "FINE 1", "LEVEL 1", "NOISE" };
+    const char* c2[] { "WAVE 2", "OCT 2", "FINE 2", "LEVEL 2", "DRIVE" };
+    for (int i = 0; i < 5; ++i) { edit.osc1[(size_t) i] = &knob (pre + o1[i], c1[i], i == 1); edit.osc2[(size_t) i] = &knob (pre + o2[i], c2[i], i == 1); }
+    for (int l = 0; l < 2; ++l)
+    {
+        const auto lp = pre + "_l" + juce::String (l + 1);
+        auto& L = edit.lfo[l];
+        L.shape = &combo (lp + "shape"); L.sync = &toggle (lp + "sync", "SYNC", "cap"); L.div = &combo (lp + "div");
+        L.dest = &combo (lp + "dest"); L.rate = &knob (lp + "rate", "RATE", true); L.amt = &knob (lp + "amt", "AMT");
+    }
+    const char* e[] { "A", "D", "S", "R" };
+    for (int i = 0; i < 4; ++i) edit.menv[(size_t) i] = &knob (pre + "_me_" + juce::String (e[i]).toLowerCase(), e[i], true);
+    edit.meDest = &combo (pre + "_medest");
+    edit.meAmt = &knob (pre + "_meamt", "AMT");
+    const juce::String pf[] { "_velamp", "_velcut", "_keytrk", "_spread" };
+    const char* pc[] { "VEL AMP", "VEL CUT", "KEY TRK", "SPREAD" };
+    for (int i = 0; i < 4; ++i) edit.perf[(size_t) i] = &knob (pre + pf[i], pc[i], true);
+    buildPage = 0;
+    addFlipButton (editButton, 3, "Advanced editing: oscillators, LFOs, mod envelope, velocity");
+    setPage (0);
+}
+
+void ZedModulePanel::layoutEditPage()
+{
+    for (int i = 0; i < 5; ++i) { place (*edit.osc1[(size_t) i], col (i, 5), 84, 28); place (*edit.osc2[(size_t) i], col (i, 5), 128, 28); }
+    for (int l = 0; l < 2; ++l)
+    {
+        const int y = 171 + 49 * l;
+        auto& L = edit.lfo[l];
+        L.shape->setBounds (8, y, 60, 15); L.sync->setBounds (72, y, 34, 15); L.div->setBounds (110, y, 52, 15);
+        L.dest->setBounds (8, y + 18, 154, 15);
+        place (*L.rate, 190, (float) y + 14, 26); place (*L.amt, 232, (float) y + 14, 26);
+    }
+    for (int i = 0; i < 4; ++i) place (*edit.menv[(size_t) i], 20.0f + 26.0f * (float) i, 278, 20);
+    edit.meDest->setBounds (118, 271, 86, 15);
+    place (*edit.meAmt, 232, 278, 24);
+    for (int i = 0; i < 4; ++i) place (*edit.perf[(size_t) i], col (i, 4), 313, 20);
+}
+
+void ZedModulePanel::paintExtraPage (juce::Graphics& g, int)
+{
+    divider (g, 58, "OSCILLATORS");
+    divider (g, 158, "LFO 1");
+    divider (g, 207, "LFO 2");
+    divider (g, 256, "MOD ENV  ·  VELOCITY  ·  KEY");
+}
+
 void ZedModulePanel::timerCallback()
 {
     static const char* osc[] { "MORPH+FM", "SAW+SYNC", "DCO+SUB" };
@@ -518,19 +588,58 @@ ZedMasterPanel::ZedMasterPanel (UiContext& c) : Panel (c, Material::Aluminium, t
     const char* e[] { "A", "D", "S", "R" };
     const char* eid[] { "zm_a", "zm_d", "zm_s", "zm_r" };
     for (int i = 0; i < 4; ++i) env[(size_t) i] = &knob (eid[i], e[i], true);
+
+    // ROUTE page
+    buildPage = 4;
+    addAndMakeVisible (diagram); assign (&diagram);
+    const char* ids[] { "zr_12", "zr_13", "zr_21", "zr_23", "zr_31", "zr_32" };
+    const char* cap[] { "D > L", "D > P", "L > D", "L > P", "P > D", "P > L" };
+    for (int i = 0; i < 6; ++i) links[(size_t) i] = &knob (ids[i], cap[i], true);
+    const char* oc[] { "D OUT", "L OUT", "P OUT" };
+    for (int m = 0; m < 3; ++m) outs[(size_t) m] = &toggle ("zr_out" + juce::String (m + 1), oc[m], "cap");
+    buildPage = 0;
+    addFlipButton (routeButton, 4, "Serial / parallel routing between the three ZED modules");
+    setPage (0);
+    startTimerHz (15);
+}
+
+void ZedMasterPanel::timerCallback()
+{
+    if (page != 4) return;
+    float L[3][3] {}; bool o[3] {};
+    for (int a = 0; a < 3; ++a)
+    {
+        o[a] = ctx.apvts.getRawParameterValue ("zr_out" + juce::String (a + 1))->load() > 0.5f;
+        for (int b = 0; b < 3; ++b)
+            if (a != b) L[a][b] = ctx.apvts.getRawParameterValue ("zr_" + juce::String (a + 1) + juce::String (b + 1))->load();
+    }
+    diagram.setState (L, ctx.proc.zed().activeLinks.load(), ctx.proc.zed().droppedLinks.load(), o);
+}
+
+void ZedMasterPanel::paintExtraPage (juce::Graphics& g, int)
+{
+    divider (g, 58, "SIGNAL ROUTING");
+    divider (g, 288, "D DURMITOR  L LOVCEN  P PROKLETIJE");
 }
 
 void ZedMasterPanel::resized()
 {
-    rnd->setBounds ((int) cx() - 20, 34, 40, 16);
+    const int w = getWidth();
+    rnd->setBounds (6, 34, 40, 16);
+    routeButton.setBounds (w - 62, 34, 54, 16);
+    diagram.setBounds (8, 68, w - 16, 118);
+    for (int i = 0; i < 6; ++i) place (*links[(size_t) i], col (i % 3, 3), 208.0f + 40.0f * (float) (i / 3), 26);
+    const int third = (w - 16 - 8) / 3;
+    for (int m = 0; m < 3; ++m) outs[(size_t) m]->setBounds (8 + m * (third + 4), 270, third, 15);
     place (*morph, cx(), 102, 58);
     place (*spread, col (0, 3), 184, 34); place (*vol, col (1, 3), 184, 34); place (*glide, col (2, 3), 184, 34);
     for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 262, 28);
 }
 
+void ZedMasterPanel::paintHeader (juce::Graphics& g) { title (g, "ZED MASTER"); }
+
 void ZedMasterPanel::paintDecor (juce::Graphics& g)
 {
-    title (g, "ZED MASTER");
     // morph destinations around the big knob
     Draw::engraved (g, zedDisplayName (1), { cx() - 34.0f, 62, 68, 9 }, true, 6.8f);
     Draw::engraved (g, zedDisplayName (0), { 2.0f, 110, 52, 9 }, true, 6.4f);

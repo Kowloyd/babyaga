@@ -11,8 +11,14 @@ class Adsr
 public:
     enum class Stage { Idle, Attack, Decay, Sustain, Release };
 
-    void prepare (double sampleRate) noexcept { sr = (float) sampleRate; }
-    void setParams (const AdsrParams& p) noexcept { prm = p; }
+    void prepare (double sampleRate) noexcept { sr = (float) sampleRate; dirty = true; }
+    /** Coefficients are recomputed only when a time actually changes (no exp() per sample). */
+    void setParams (const AdsrParams& p) noexcept
+    {
+        if (! dirty && p.attack == prm.attack && p.decay == prm.decay && p.release == prm.release) { prm.sustain = p.sustain; return; }
+        prm = p; dirty = false;
+        cA = coef (prm.attack); cD = coef (prm.decay); cR = coef (prm.release); cK = coef (0.003f);
+    }
 
     /** Retrigger from the current level (no jump to zero → no click). */
     void noteOn() noexcept  { stage = Stage::Attack; }
@@ -33,19 +39,20 @@ public:
             case Stage::Attack:
             {
                 // overshooting target gives the analogue-style convex attack
-                level += (1.2f - level) * coef (prm.attack);
+                level += (1.2f - level) * cA;
                 if (level >= 1.0f) { level = 1.0f; stage = Stage::Decay; }
                 break;
             }
             case Stage::Decay:
-                level += (prm.sustain - level) * coef (prm.decay);
-                if (std::abs (level - prm.sustain) < 1.0e-4f) stage = Stage::Sustain;
+                level += (prm.sustain - level) * cD;
+                if (std::abs (level - prm.sustain) < 1.0e-4f) { level = prm.sustain; stage = Stage::Sustain; }
                 break;
             case Stage::Sustain:
                 level += (prm.sustain - level) * 0.001f;   // follows sustain knob smoothly
+                if (std::abs (level - prm.sustain) < 1.0e-6f) level = prm.sustain;   // exact: no denormal tail
                 break;
             case Stage::Release:
-                level += (0.0f - level) * coef (killing ? 0.003f : prm.release);
+                level += (0.0f - level) * (killing ? cK : cR);
                 if (level < 1.0e-5f) { level = 0.0f; stage = Stage::Idle; killing = false; }
                 break;
         }
@@ -60,6 +67,8 @@ private:
         return 1.0f - std::exp (-1.0f / n);
     }
     AdsrParams prm;
+    float cA = 0.01f, cD = 0.001f, cR = 0.001f, cK = 0.1f;
+    bool dirty = true;
     Stage stage = Stage::Idle;
     float level = 0.0f, sr = 48000.0f;
     bool killing = false;

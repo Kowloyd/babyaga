@@ -136,3 +136,30 @@ The first run of these tests found two real defects, both fixed:
 
 1. The play head could jitter by one sample, because the floating-point ppq position was truncated to an index. It is now rounded. Bar-to-bar correlation went from 0.906 to 0.997.
 2. The feedback limiter compressed normal levels, which gave a 0.66 per-pass ratio instead of 0.50. It now uses a soft knee that is linear up to ±0.8.
+
+## ZED EDIT + routing tests (v0.7)
+
+```
+ZED EDIT · oscillator tuning
+  base pitch A3 = 220 Hz                             OK   220.00
+  OSC1 OCTAVE +1 → 440 Hz                          OK   440.00
+  OSC1 FINE +50 cents → 226.45 Hz                  OK   226.45
+  OSC2 independent: +7 st, OCTAVE −1 → 164.8 Hz  OK   164.81
+  OSC1 LEVEL 0.25 → quarter amplitude              OK   0.27
+ZED EDIT · modulation
+  LFO → PITCH (square, amount 0.5 = ±3 st)        OK   6.00 st peak-to-peak
+  LFO synced to 1/4 (square flips on the 1/8 grid)   OK   0.08 / 0.00 / 0.08
+  MOD ENV → CUTOFF opens the filter at note start  OK   start 3.94x louder, decays to 0.49
+  VELOCITY → AMP (full depth)                      OK   0.25
+  VELOCITY → AMP off = constant level              OK   1.00
+ZED routing · serial / parallel
+  serial D→L carries the signal                    OK   0.04 vs 0.00
+  serial path is filtered by LOVĆEN (darker)        OK   0.03 vs dry 0.15
+  cycle D↔L: L→D dropped, D→L kept             OK   active 2 dropped 8
+  cycle D↔L renders finite and bounded             OK   peak 0.17
+  all six links at 1.0, resonance 1.0: safe          OK   peak 0.33
+
+ALL ZED TESTS PASSED — 0 failure(s)
+```
+
+CPU, identical fixed patch (all modules on, 10 held notes per pool, flush-to-zero as in the plugin): v0.6 18.9–20.3 % · v0.7 19.1–20.0 % of one core.

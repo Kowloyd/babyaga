@@ -265,7 +265,7 @@ private:
             ejch.render (L, R, n, t, ppq, tap ? scratchL.data() + tapOffset : nullptr, tap ? scratchR.data() + tapOffset : nullptr,
                          arpTargetMask (params.looper.source));
         }
-        if (params.global.zedOn)  zed.render (L, R, n);
+        if (params.global.zedOn)  zed.render (L, R, n, t, ppq);
     }
 
     double sr = 48000.0;
@@ -279,6 +279,7 @@ private:
     int tapOffset = 0;
 public:
     const MatrixLooper& getLooper() const { return looper; }
+    const ZedEngine& getZed() const { return zed; }
 private:
     std::vector<float> scratchL, scratchR;
     float bend = 0.0f, modWheel = 0.0f;

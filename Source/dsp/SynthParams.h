@@ -60,6 +60,26 @@ struct EjchMasterParams
     float selfRate = 0.5f;  // sync division for re-articulation
 };
 
+/** Modulation destinations shared by ZED LFOs and the mod envelope. */
+enum ZedModDest : int { ModOff = 0, ModPitch, ModOsc2Pitch, ModCutoff, ModReso, ModWave, ModColor, ModAmp, ModPan, ZedModDestCount };
+inline const char* zedModDestName (int d)
+{
+    static const char* n[] { "OFF", "PITCH", "OSC2 PITCH", "CUTOFF", "RESO", "WAVE", "COLOR", "AMP", "PAN" };
+    return n[std::clamp (d, 0, (int) ZedModDestCount - 1)];
+}
+enum LfoShape : int { LfoSine = 0, LfoTri, LfoSaw, LfoSquare, LfoSH, LfoShapeCount };
+inline const char* lfoShapeName (int s) { static const char* n[] { "SINE", "TRI", "SAW", "SQUARE", "S&H" }; return n[std::clamp (s, 0, 4)]; }
+
+struct ZedLfoParams
+{
+    int   shape = LfoSine;
+    float rate = 4.0f;        // Hz (free)
+    bool  sync = false;
+    int   division = 4;       // kSyncDivisions index when synced
+    int   dest = ModOff;
+    float amount = 0.0f;      // −1..+1
+};
+
 struct ZedModuleParams
 {
     bool  on = true, osc1 = true, osc2 = true;
@@ -74,9 +94,29 @@ struct ZedModuleParams
     float hpf = 0.0f;          // 0..1 → 20 Hz..4 kHz
     bool  lpf24 = true;        // LPF slope 24 / 12 dB
     float envAmt = 0.3f;       // −1..+1 envelope → cutoff
-    float wave = 0.5f;         // engine-specific (see ZedModule.h)
+    float wave = 0.5f;         // engine-specific (see ZedEngine.h) — oscillator 1
     float color = 0.0f;        // engine-specific
     int   chorus = 1;          // JUNO only: 0 off, 1 = I, 2 = II
+
+    // ---- EDIT page -------------------------------------------------------
+    int   o1Oct = 0, o2Oct = 0;       // −2..+2 octaves
+    float o1Fine = 0.0f, o2Fine = 0.0f; // cents −50..+50
+    float o1Level = 1.0f, o2Level = 1.0f;
+    float o2Wave = 0.5f;              // oscillator 2 wave (independent of osc 1)
+    float noise = 0.0f;               // white noise into the filter
+    float drive = 0.2f;               // filter drive
+    ZedLfoParams lfo[2];
+    AdsrParams modEnv { 0.01f, 0.5f, 0.0f, 0.4f };
+    int   modEnvDest = 0;             // ZedModDest
+    float modEnvAmt = 0.0f;           // −1..+1
+    float velAmp = 0.7f, velCut = 0.2f, keyTrack = 0.5f, spread = 0.4f;
+};
+
+/** ZED internal routing: link[from][to] amount (0..1) and whether each module reaches the mix. */
+struct ZedRoutingParams
+{
+    float link[3][3] {};      // diagonal unused
+    bool  out[3] { true, true, true };
 };
 
 struct ZedMasterParams
@@ -120,6 +160,7 @@ struct SynthParams
     EjchMasterParams ejch;
     std::array<ZedModuleParams, kNumZedModules> zed;
     ZedMasterParams  zedMaster;
+    ZedRoutingParams zedRouting;
     GlobalParams     global;
     ArpParams        ejchArp;
     int              ejchArpTarget = 0;     // see arpTargetMask

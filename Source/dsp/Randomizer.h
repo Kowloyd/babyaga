@@ -75,6 +75,29 @@ public:
         z.envAmt = range (-0.2f, 0.6f);
         z.wave = range (0.0f, 1.0f); z.color = r.uni() < 0.5f ? 0.0f : range (0.0f, 0.7f);
         z.chorus = (int) (r.nextU() % 3);
+        // EDIT page: mostly subtle, occasionally characterful
+        z.o2Wave = r.uni() < 0.5f ? z.wave : range (0.0f, 1.0f);
+        z.o1Oct = 0; z.o2Oct = r.uni() < 0.75f ? 0 : (r.uni() < 0.5f ? -1 : 1);
+        z.o1Fine = 0.0f; z.o2Fine = range (-8.0f, 8.0f);
+        z.o1Level = 1.0f; z.o2Level = range (0.6f, 1.0f);
+        z.noise = r.uni() < 0.8f ? 0.0f : range (0.0f, 0.25f);
+        z.drive = range (0.0f, 0.5f);
+        for (auto& l : z.lfo)
+        {
+            l = ZedLfoParams {};
+            if (r.uni() < 0.4f)
+            {
+                static const int dests[] { ModPitch, ModCutoff, ModCutoff, ModWave, ModPan, ModAmp, ModColor };
+                l.dest = dests[r.nextU() % 7];
+                l.shape = (int) (r.nextU() % LfoShapeCount);
+                l.sync = r.uni() < 0.6f; l.division = 2 + (int) (r.nextU() % 6); l.rate = range (0.2f, 7.0f);
+                l.amount = (l.dest == ModPitch ? range (0.05f, 0.15f) : range (0.15f, 0.6f)) * (r.uni() < 0.2f ? -1.0f : 1.0f);
+            }
+        }
+        z.modEnvDest = r.uni() < 0.35f ? ModCutoff : (r.uni() < 0.2f ? ModOsc2Pitch : ModOff);
+        z.modEnv = { range (0.001f, 0.05f), range (0.05f, 0.8f), range (0.0f, 0.3f), range (0.05f, 0.6f) };
+        z.modEnvAmt = range (0.2f, 0.7f);
+        z.velAmp = range (0.4f, 0.9f); z.velCut = range (0.0f, 0.5f); z.keyTrack = range (0.2f, 0.8f); z.spread = range (0.2f, 0.8f);
     }
 
     void all (SynthParams& p, const bool* locks = nullptr)

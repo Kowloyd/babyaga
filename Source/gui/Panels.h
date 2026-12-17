@@ -72,6 +72,10 @@ protected:
     LoopPage loop;
     juce::ToggleButton loopButton { "LOOP" };
     LoopMatrix loopMatrix;
+    // extra pages: 3 = EDIT (ZED modules), 4 = ROUTE (ZED master)
+    juce::ToggleButton editButton { "EDIT" }, routeButton { "ROUTE" };
+    void addFlipButton (juce::ToggleButton& b, int pageIndex, const juce::String& tip);
+    virtual void paintExtraPage (juce::Graphics&, int) {}
     void assign (juce::Component* c) { pageOf[c] = buildPage; }
     int page = 0, buildPage = 0;
     bool hasArpPage = false;
@@ -185,9 +189,21 @@ public:
 private:
     void paintDecor (juce::Graphics&) override;
     void paintHeader (juce::Graphics&) override;
+    void paintExtraPage (juce::Graphics&, int) override;
     void timerCallback() override;
+    void buildEditPage();
+    void layoutEditPage();
     int idx;
     juce::Colour zone;
+    struct EditPage
+    {
+        std::array<juce::Slider*, 5> osc1 {}, osc2 {};        // wave, oct, fine, level, noise|drive
+        struct Lfo { juce::ComboBox *shape {}, *div {}, *dest {}; juce::ToggleButton* sync {}; juce::Slider *rate {}, *amt {}; } lfo[2];
+        std::array<juce::Slider*, 4> menv {};
+        juce::ComboBox* meDest {};
+        juce::Slider* meAmt {};
+        std::array<juce::Slider*, 4> perf {};                  // vel amp, vel cut, key track, spread
+    } edit;
     juce::ToggleButton *on {}, *osc1 {}, *osc2 {}, *lpf24 {};
     juce::Slider *vol {}, *tune {}, *glide {}, *gtime {}, *cut {}, *res {}, *hpf {}, *envAmt {}, *wave {}, *color {}, *detune {};
     std::array<juce::Slider*, 4> env {};
@@ -196,13 +212,19 @@ private:
     MatrixDisplay info;
 };
 
-class ZedMasterPanel : public Panel
+class ZedMasterPanel : public Panel, private juce::Timer
 {
 public:
     explicit ZedMasterPanel (UiContext&);
     void resized() override;
 private:
     void paintDecor (juce::Graphics&) override;
+    void paintHeader (juce::Graphics&) override;
+    void paintExtraPage (juce::Graphics&, int) override;
+    void timerCallback() override;
+    RouteDiagram diagram;
+    std::array<juce::Slider*, 6> links {};
+    std::array<juce::ToggleButton*, 3> outs {};
     juce::Slider *morph {}, *spread {}, *vol {}, *glide {};
     std::array<juce::Slider*, 4> env {};
     CapButton* rnd {};

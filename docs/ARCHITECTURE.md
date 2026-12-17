@@ -118,7 +118,7 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | Matrix Looper (EJCH sources, DAW-locked, feedback, resolution, MIDI CC 80–83) | ✅ DSP + tests + GUI LOOP page (v0.6) |
 | FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
 | Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
-| ZED EDIT pages, serial/parallel routing inside ZED | ⏳ Phase 4 |
+| ZED EDIT pages + serial/parallel routing (cycle-safe, visual) | ✅ DSP + tests + GUI EDIT/ROUTE pages (v0.7) |
 | Preset browser + factory/user banks | ⏳ Phase 5 (DAW session recall already works through plugin state) |
 
 No control appears in the GUI before its DSP exists. That is why FX, PATCH, MPE, SPLIT, EDIT, arpeggiators and the
@@ -202,3 +202,33 @@ reference; the code is original.
   See `docs/images/gui_preview_loop_150.png`.
 * **Not yet.** The loop audio is not saved with the session or with presets (only the settings are). Saving it needs a
   decision, because it can add up to 64 MB to a session.
+
+## 10. ZED EDIT pages and routing (v0.7)
+
+**EDIT page** (EDIT cap on each ZED module). Every control is a host parameter:
+
+* **Oscillators:** OSC 1 (WAVE, OCTAVE −2…+2, FINE ±50 ct, LEVEL) and OSC 2 (WAVE, OCTAVE, FINE, LEVEL). Each
+  oscillator has its own wave, so the oscillators are tuned and shaped independently. Plus NOISE into the filter and
+  filter DRIVE.
+* **LFO 1 and LFO 2:** SINE, TRI, SAW, SQUARE or S&H. Free RATE of 0.05–30 Hz, or SYNC to a tempo division (locked to
+  the host ppq while it plays). DESTINATION and bipolar AMOUNT.
+* **MOD ENV:** its own ADSR, with DESTINATION and bipolar AMOUNT.
+* **Destinations:** PITCH (±12 st) · OSC2 PITCH (±24 st, classic sync sweeps on LOVĆEN) · CUTOFF (±6 oct) · RESO ·
+  WAVE · COLOR · AMP (tremolo) · PAN. Amounts follow a signed-square curve for fine control near zero.
+* **Performance:** VEL > AMP, VEL > CUTOFF, KEY TRACK and stereo SPREAD.
+* Modulation is evaluated at control rate (every 8 samples), together with the filter coefficients.
+
+**ROUTE page** (ROUTE cap on ZED MASTER).
+
+* Six link knobs (D>L, D>P, L>D, L>P, P>D, P>L) and three OUT switches.
+* A module that feeds another passes through the receiving module's filter section (LPF/HPF, resonance, drive,
+  12/24 dB) and into that module's channel. This gives serial chains, parallel layers and mixtures of both. Turning a
+  module's OUT off makes it heard only through the modules it feeds.
+* Modules are processed in topological order. If the links form a cycle, the backward links are dropped, and the diagram
+  shows them as red dashed arrows. Active links glow with their amount.
+* Tested: links at maximum and full resonance stay bounded.
+
+**Performance fix found while benchmarking.** The ADSR approached its sustain level asymptotically, so with sustain 0
+it produced denormal floats. Without flush-to-zero this made ZED about 70 % slower. The envelope now snaps exactly to
+sustain. It also caches its coefficients instead of calling `exp()` every sample. On an identical patch, v0.7 now runs
+at the same CPU as v0.6.

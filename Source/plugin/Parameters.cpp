@@ -163,6 +163,59 @@ std::vector<Def> build()
         B.f (pre + "_wave", nm + " Wave", lin (0, 1), d.wave, "", [k] (SynthParams& p) -> float& { return p.zed[k].wave; });
         B.f (pre + "_color", nm + (i == 0 ? " FM" : i == 1 ? " Sync" : " Sub/Noise"), lin (0, 1), 0.0f, "", [k] (SynthParams& p) -> float& { return p.zed[k].color; });
     }
+    // ---- ZED EDIT pages --------------------------------------------------------
+    {
+        juce::StringArray octs { "-2", "-1", "0", "+1", "+2" }, shapes, dests, divs;
+        for (int i = 0; i < LfoShapeCount; ++i) shapes.add (lfoShapeName (i));
+        for (int i = 0; i < ZedModDestCount; ++i) dests.add (zedModDestName (i));
+        for (int i = 0; i < 12; ++i) divs.add (syncDivisionName (i));
+        for (int i = 0; i < kNumZedModules; ++i)
+        {
+            const auto pre = "z" + juce::String (i + 1), nm = bby::ui::zedDisplayName (i);
+            const size_t k = (size_t) i;
+            B.c (pre + "_o1oct", nm + " Osc 1 Octave", octs, 2, [k] (SynthParams& p) -> int& { return p.zed[k].o1Oct; }, -2);
+            B.f (pre + "_o1fine", nm + " Osc 1 Fine", lin (-50, 50, 0.1f), 0.0f, "ct", [k] (SynthParams& p) -> float& { return p.zed[k].o1Fine; });
+            B.f (pre + "_o1lvl", nm + " Osc 1 Level", lin (0, 1), 1.0f, "", [k] (SynthParams& p) -> float& { return p.zed[k].o1Level; });
+            B.f (pre + "_o2wave", nm + " Osc 2 Wave", lin (0, 1), 0.5f, "", [k] (SynthParams& p) -> float& { return p.zed[k].o2Wave; });
+            B.c (pre + "_o2oct", nm + " Osc 2 Octave", octs, 2, [k] (SynthParams& p) -> int& { return p.zed[k].o2Oct; }, -2);
+            B.f (pre + "_o2fine", nm + " Osc 2 Fine", lin (-50, 50, 0.1f), 0.0f, "ct", [k] (SynthParams& p) -> float& { return p.zed[k].o2Fine; });
+            B.f (pre + "_o2lvl", nm + " Osc 2 Level", lin (0, 1), 1.0f, "", [k] (SynthParams& p) -> float& { return p.zed[k].o2Level; });
+            B.f (pre + "_noise", nm + " Noise", lin (0, 1), 0.0f, "", [k] (SynthParams& p) -> float& { return p.zed[k].noise; });
+            B.f (pre + "_drive", nm + " Filter Drive", lin (0, 1), 0.2f, "", [k] (SynthParams& p) -> float& { return p.zed[k].drive; });
+            for (int l = 0; l < 2; ++l)
+            {
+                const auto lp = pre + "_l" + juce::String (l + 1), ln = nm + " LFO " + juce::String (l + 1);
+                const size_t li = (size_t) l;
+                B.c (lp + "shape", ln + " Shape", shapes, 0, [k, li] (SynthParams& p) -> int& { return p.zed[k].lfo[li].shape; });
+                B.f (lp + "rate", ln + " Rate", skew (0.05f, 30.0f, 3.0f), 4.0f, "Hz", [k, li] (SynthParams& p) -> float& { return p.zed[k].lfo[li].rate; });
+                B.b (lp + "sync", ln + " Sync", false, [k, li] (SynthParams& p) -> bool& { return p.zed[k].lfo[li].sync; });
+                B.c (lp + "div", ln + " Division", divs, 4, [k, li] (SynthParams& p) -> int& { return p.zed[k].lfo[li].division; });
+                B.c (lp + "dest", ln + " Destination", dests, 0, [k, li] (SynthParams& p) -> int& { return p.zed[k].lfo[li].dest; });
+                B.f (lp + "amt", ln + " Amount", lin (-1, 1), 0.0f, "", [k, li] (SynthParams& p) -> float& { return p.zed[k].lfo[li].amount; });
+            }
+            B.adsr (pre + "_me", nm + " Mod Env", [k] (SynthParams& p) -> AdsrParams& { return p.zed[k].modEnv; }, ZedModuleParams().modEnv);
+            B.c (pre + "_medest", nm + " Mod Env Destination", dests, 0, [k] (SynthParams& p) -> int& { return p.zed[k].modEnvDest; });
+            B.f (pre + "_meamt", nm + " Mod Env Amount", lin (-1, 1), 0.0f, "", [k] (SynthParams& p) -> float& { return p.zed[k].modEnvAmt; });
+            B.f (pre + "_velamp", nm + " Velocity > Amp", lin (0, 1), 0.7f, "", [k] (SynthParams& p) -> float& { return p.zed[k].velAmp; });
+            B.f (pre + "_velcut", nm + " Velocity > Cutoff", lin (0, 1), 0.2f, "", [k] (SynthParams& p) -> float& { return p.zed[k].velCut; });
+            B.f (pre + "_keytrk", nm + " Key Tracking", lin (0, 1), 0.5f, "", [k] (SynthParams& p) -> float& { return p.zed[k].keyTrack; });
+            B.f (pre + "_spread", nm + " Stereo Spread", lin (0, 1), 0.4f, "", [k] (SynthParams& p) -> float& { return p.zed[k].spread; });
+        }
+        // ---- ZED routing ----
+        for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+            {
+                if (a == b) continue;
+                const size_t ia = (size_t) a, ib = (size_t) b;
+                B.f ("zr_" + juce::String (a + 1) + juce::String (b + 1), bby::ui::zedDisplayName (a) + " > " + bby::ui::zedDisplayName (b),
+                     lin (0, 1), 0.0f, "", [ia, ib] (SynthParams& p) -> float& { return p.zedRouting.link[ia][ib]; });
+            }
+        for (int m = 0; m < 3; ++m)
+        {
+            const size_t im = (size_t) m;
+            B.b ("zr_out" + juce::String (m + 1), bby::ui::zedDisplayName (m) + " To Mix", true, [im] (SynthParams& p) -> bool& { return p.zedRouting.out[im]; });
+        }
+    }
     B.c ("z3_chorus", "PROKLETIJE Chorus", { "OFF", "I", "II" }, 1, [] (SynthParams& p) -> int& { return p.zed[2].chorus; });
 
     // ---- ZED master --------------------------------------------------------
@@ -236,6 +289,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                         if (unit == "st") return (v > 0 ? "+" : "") + juce::String (v, 2) + " st";
                         if (unit == "x")  return juce::String (v, 2) + "x";
                         if (unit == "Hz") return juce::String (v, 2) + " Hz";
+                        if (unit == "ct") return (v > 0 ? "+" : "") + juce::String (v, 1) + " ct";
                         return juce::String (v, 3);
                     });
                 layout.add (std::make_unique<juce::AudioParameterFloat> (pid, d.name, d.range, d.def, attrs));
