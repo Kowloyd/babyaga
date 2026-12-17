@@ -90,7 +90,7 @@ private:
 class CapButton : public juce::TextButton
 {
 public:
-    CapButton (const juce::String& text, juce::Colour ring) : juce::TextButton (text) { ringColour = ring; }
+    CapButton (const juce::String& label, juce::Colour ring) : juce::TextButton (label) { ringColour = ring; }
     void paintButton (juce::Graphics&, bool over, bool down) override;
 private:
     juce::Colour ringColour;

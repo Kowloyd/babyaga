@@ -208,11 +208,11 @@ private:
         for (int k = 0; k < 2; ++k)
         {
             const auto& l = p.lfo[k];
-            if (l.dest == ModOff || l.amount == 0.0f) continue;
+            if (l.dest == ModOff || std::abs (l.amount) < 1.0e-6f) continue;
             if (l.dest == ModAmp) mAmp *= 1.0f - std::abs (modCurve (l.amount)) * (0.5f - 0.5f * s.lfo[k]);   // tremolo
             else apply (l.dest, modCurve (l.amount) * s.lfo[k]);
         }
-        if (p.modEnvDest != ModOff && p.modEnvAmt != 0.0f)
+        if (p.modEnvDest != ModOff && std::abs (p.modEnvAmt) > 1.0e-6f)
         {
             if (p.modEnvDest == ModAmp) mAmp *= 1.0f - std::abs (modCurve (p.modEnvAmt)) * (1.0f - mod);
             else apply (p.modEnvDest, modCurve (p.modEnvAmt) * mod);

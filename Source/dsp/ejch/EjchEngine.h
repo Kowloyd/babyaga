@@ -29,9 +29,9 @@ struct EjchShared
 class EjchVoice
 {
 public:
-    void prepare (double sr, uint32_t seed)
+    void prepare (double sr, uint32_t voiceSeed)
     {
-        sampleRate = sr; this->seed = seed;
+        sampleRate = sr; seed = voiceSeed;
         for (auto& s : em) s.prepare (sr);
         tex.prepare (sr); hyb.prepare (sr); env.prepare (sr);
         resetState();

@@ -1,6 +1,7 @@
 // BABYAGA — Envelope.h — ADSR with exponential segments, retrigger-safe.
 #pragma once
 #include "DspCommon.h"
+#include <cstring>
 
 namespace bby
 {
@@ -15,7 +16,7 @@ public:
     /** Coefficients are recomputed only when a time actually changes (no exp() per sample). */
     void setParams (const AdsrParams& p) noexcept
     {
-        if (! dirty && p.attack == prm.attack && p.decay == prm.decay && p.release == prm.release) { prm.sustain = p.sustain; return; }
+        if (! dirty && sameBits (p.attack, prm.attack) && sameBits (p.decay, prm.decay) && sameBits (p.release, prm.release)) { prm.sustain = p.sustain; return; }
         prm = p; dirty = false;
         cA = coef (prm.attack); cD = coef (prm.decay); cR = coef (prm.release); cK = coef (0.003f);
     }
@@ -60,6 +61,7 @@ public:
     }
 
 private:
+    static bool sameBits (float a, float b) noexcept { return std::memcmp (&a, &b, sizeof (float)) == 0; }
     inline float coef (float seconds) const noexcept
     {
         // time constant ≈ seconds/4.6 so the segment reaches ~99 % in `seconds`

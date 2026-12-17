@@ -53,7 +53,7 @@ namespace Palette
 /** Display names of the three ZED modules (sonic references: Peak · Prophet · Juno). */
 inline juce::String zedDisplayName (int i)
 {
-    static const char* n[] { "DURMITOR", "LOV\xc4\x86EN", "PROKLETIJE" };
+    static const char* n[] { "DURMITOR", "LOV\xc4\x86" "EN", "PROKLETIJE" };
     return juce::String::fromUTF8 (n[juce::jlimit (0, 2, i)]);
 }
 

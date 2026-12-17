@@ -111,9 +111,12 @@ void BabyagaProcessor::randomize (bby::params::Section s)
             randomizer.zedModule (p.zed[(size_t) ((int) s - (int) S::Peak)]); break;
         case S::EjchAll:
             for (auto& m : p.em) randomizer.emModule (m);
-            randomizer.texture (p.texture); randomizer.hybrid (p.hybrid); break;
+            randomizer.texture (p.texture);
+            randomizer.hybrid (p.hybrid);
+            break;
         case S::ZedAll:
-            for (auto& z : p.zed) randomizer.zedModule (z); break;
+            for (auto& z : p.zed) randomizer.zedModule (z);
+            break;
         case S::Global: randomizer.all (p); break;
     }
     binder.push (apvts, p);

@@ -13,7 +13,7 @@ template <int N>
 struct SosCascade
 {
     const double (*c)[5] = nullptr;
-    double z1[N] {}, z2[N] {};
+    double z1[(size_t) N] {}, z2[(size_t) N] {};
     void reset() { std::memset (z1, 0, sizeof (z1)); std::memset (z2, 0, sizeof (z2)); }
     inline double process (double x) noexcept
     {

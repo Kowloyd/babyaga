@@ -250,12 +250,9 @@ private:
         const auto& g = params.global;
         const float rib = clampf (g.ribbon, 0.0f, 1.0f) * 2.0f - 1.0f;   // bipolar
         float ribPitch = 0.0f, ribCut = 0.0f;
-        switch ((RibbonTarget) g.ribbonTarget)
-        {
-            case RibbonTarget::Pitch:      ribPitch = rib * 12.0f; break;
-            case RibbonTarget::Filter:     ribCut = rib * 4.0f; break;
-            default: break;   // Glide / Modulation / Morph are applied to the params snapshot by the wrapper
-        }
+        // Glide / Modulation / Morph act on the parameter snapshot (applyRibbonToParams)
+        if (g.ribbonTarget == (int) RibbonTarget::Pitch)  ribPitch = rib * 12.0f;
+        if (g.ribbonTarget == (int) RibbonTarget::Filter) ribCut = rib * 4.0f;
         const float bendSemis = bend * g.bendRange + ribPitch;
         ejch.setPitchOffset (bendSemis);
         zed.setPitchOffset (bendSemis);
@@ -267,20 +264,20 @@ private:
     static void applyRibbonToParams (SynthParams& p)
     {
         const float rib = clampf (p.global.ribbon, 0.0f, 1.0f) * 2.0f - 1.0f;
-        switch ((RibbonTarget) p.global.ribbonTarget)
+        switch (p.global.ribbonTarget)
         {
-            case RibbonTarget::Glide:
+            case (int) RibbonTarget::Glide:
             {
                 const float k = std::exp2 (rib * 3.0f);
                 p.ejch.glideTime *= k;
                 for (auto& z : p.zed) z.glideTime *= k;
                 break;
             }
-            case RibbonTarget::Modulation:
+            case (int) RibbonTarget::Modulation:
                 p.texture.modulation = clampf (p.texture.modulation + rib * 0.5f, 0.0f, 1.0f);
                 p.hybrid.modulation  = clampf (p.hybrid.modulation + rib * 0.5f, 0.0f, 1.0f);
                 break;
-            case RibbonTarget::Morph:
+            case (int) RibbonTarget::Morph:
                 p.ejch.morph      = clampf (p.ejch.morph + rib * 2.5f, 0.0f, 5.0f);
                 p.zedMaster.morph = clampf (p.zedMaster.morph + rib * 1.0f, 0.0f, 2.0f);
                 break;

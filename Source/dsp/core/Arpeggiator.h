@@ -86,7 +86,8 @@ public:
         if (pendingAllOff) { releaseSounding (emit); pendingAllOff = false; }
         if (dropUnheld)
         {
-            numSet = 0; for (int i = 0; i < numPhys; ++i) addUnique (set, numSet, phys[i]);
+            numSet = 0;
+            for (int i = 0; i < numPhys; ++i) addUnique (set, numSet, phys[(size_t) i]);
             dropUnheld = false;
         }
         if (! prm.on) return;

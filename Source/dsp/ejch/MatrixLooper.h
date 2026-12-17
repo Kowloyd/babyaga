@@ -86,7 +86,7 @@ public:
                 {
                     const double gq = prm.sync && t.playing ? q : freeQn;
                     const double prev = gq - qnPerSample;
-                    now = std::floor (gq / gridQn) != std::floor (prev / gridQn);
+                    now = (long long) std::floor (gq / gridQn) != (long long) std::floor (prev / gridQn);
                 }
                 if (now) toggleRecording (wantRec, t.bpm);
             }
