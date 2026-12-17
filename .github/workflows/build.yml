@@ -24,10 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS (universal arm64 + x86_64)
-            os: macos-15
-            pluginval: pluginval_macOS.zip
-            configure: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          # macOS job paused: GitHub macOS runners stayed queued (> 30 min). Re-enable by uncommenting.
+          # - name: macOS (universal arm64 + x86_64)
+          #   os: macos-15
+          #   pluginval: pluginval_macOS.zip
+          #   configure: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           - name: Windows (x64)
             os: windows-latest
             pluginval: pluginval_Windows.zip
