@@ -43,6 +43,27 @@ protected:
 
     virtual void paintPlate (juce::Graphics&);
     virtual void paintDecor (juce::Graphics&) {}
+    /** Drawn on every page (module name). */
+    virtual void paintHeader (juce::Graphics&) {}
+
+    // ---- faceplate pages: 0 = main, 1 = arpeggiator (flipped with the ARP cap) ----
+    struct ArpPage
+    {
+        juce::ToggleButton *on {}, *sync {}, *hold {}, *latch {}, *midi {}, *link {};
+        juce::ComboBox *mode {}, *oct {}, *div {}, *target {};
+        juce::Slider *gate {}, *swing {}, *rate {};
+    };
+    /** Creates the arp page controls for parameter prefix `pre` (earp / z1arp …) and the ARP flip cap. */
+    void buildArpPage (const juce::String& pre, bool withTarget, bool withLink);
+    void layoutArpPage (juce::Rectangle<int> arpButtonBounds);
+    void paintArpDecor (juce::Graphics&);
+    void setPage (int p);
+    void assign (juce::Component* c) { pageOf[c] = buildPage; }
+    int page = 0, buildPage = 0;
+    bool hasArpPage = false;
+    ArpPage arp;
+    juce::ToggleButton arpButton { "ARP" };
+    std::map<juce::Component*, int> pageOf;
     /** Module name engraved at the top of the faceplate. */
     void title (juce::Graphics&, const juce::String&, float y = 13.0f, float h = 12.5f);
     void divider (juce::Graphics&, float y, const juce::String& text);
@@ -134,6 +155,7 @@ public:
     void resized() override;
 private:
     void paintDecor (juce::Graphics&) override;
+    void paintHeader (juce::Graphics&) override;
     juce::Slider *morph {}, *spread {}, *vol {}, *gtime {}, *gpitch {}, *freq {}, *rate {};
     std::array<juce::Slider*, 4> env {};
     juce::ToggleButton *glide {}, *sOn {}, *sSync {}, *sQnt {}, *sMidi {};
@@ -147,6 +169,7 @@ public:
     void resized() override;
 private:
     void paintDecor (juce::Graphics&) override;
+    void paintHeader (juce::Graphics&) override;
     void timerCallback() override;
     int idx;
     juce::Colour zone;

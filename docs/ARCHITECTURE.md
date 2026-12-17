@@ -113,7 +113,7 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | RANDOM per module / per engine / global, level-safe | ✅ implemented + stress-tested (100 patches) |
 | Output safety (DC block, limiter, NaN guard) | ✅ implemented + tested |
 | Main GUI: Eurorack case, 2 × 84 HP rows, industrial faceplates, all controls attached, 50–150 % scaling | ✅ written · ⏳ compile pending |
-| EJCH arpeggiator + 3 ZED arpeggiators (Juno-60 style, DAW-locked, swing, hold/latch, link, MIDI out) | ✅ DSP implemented + tested (v0.5) · ⏳ GUI placement to decide |
+| EJCH arpeggiator + 3 ZED arpeggiators (Juno-60 style, DAW-locked, swing, hold/latch, link, MIDI out) | ✅ DSP implemented + tested · ✅ GUI: ARP flip page (v0.5) |
 | Matrix looper | ⏳ Phase 3b |
 | FX (delay, reverb, distortion, saturation) + sends | ⏳ Phase 5 (sends deliberately not shown in the GUI yet) |
 | Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
@@ -166,4 +166,8 @@ reference; the code is original.
   with DAW sync they are still on the same grid.
 * **MIDI out:** ch 1 self-oscillator · ch 2 EJCH arp · ch 3 DURMITOR · ch 4 LOVĆEN · ch 5 PROKLETIJE.
 * **Parameters:** `earp_*`, `earp_target`, `z1arp_*` … `z3arp_*`, `zarp_link`. They are host-automatable and saved with
-  the session. They are not on the main panel yet; the placement is to be decided.
+  the session.
+* **GUI:** EJCH MASTER and each ZED module have an **ARP** cap that flips the faceplate to its arpeggiator page. The page
+  holds ON, MIDI, DIRECTION, OCTAVES, DIVISION, GATE, SWING, RATE, SYNC, HOLD and LATCH. EJCH also has SOURCES, and
+  DURMITOR also has LINK ALL. The module name stays visible on both pages. The page is view state only: it is not a
+  parameter and is not saved in presets. See `docs/images/gui_preview_arp_150.png`.

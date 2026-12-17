@@ -16,7 +16,7 @@ juce::Slider& Panel::knob (const juce::String& id, const juce::String& caption, 
     s->setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
     s->setMouseDragSensitivity (220);
     s->setPopupDisplayEnabled (false, false, nullptr);
-    addAndMakeVisible (s);
+    addAndMakeVisible (s); assign (s);
     sAtt.add (new juce::AudioProcessorValueTreeState::SliderAttachment (ctx.apvts, id, *s));
     if (auto* p = ctx.apvts.getParameter (id))
     {
@@ -32,7 +32,7 @@ juce::ToggleButton& Panel::toggle (const juce::String& id, const juce::String& t
 {
     auto* b = toggles.add (new juce::ToggleButton (text));
     b->getProperties().set ("style", style);
-    addAndMakeVisible (b);
+    addAndMakeVisible (b); assign (b);
     bAtt.add (new juce::AudioProcessorValueTreeState::ButtonAttachment (ctx.apvts, id, *b));
     if (auto* p = ctx.apvts.getParameter (id))
     {
@@ -51,7 +51,7 @@ juce::ComboBox& Panel::combo (const juce::String& id)
         c->addItemList (p->choices, 1);
         c->setTooltip (p->getName (64));
     }
-    addAndMakeVisible (c);
+    addAndMakeVisible (c); assign (c);
     cAtt.add (new juce::AudioProcessorValueTreeState::ComboBoxAttachment (ctx.apvts, id, *c));
     return *c;
 }
@@ -61,7 +61,7 @@ CapButton& Panel::randomButton (Section s, juce::Colour ring)
     auto* b = buttons.add (new CapButton ("RND", ring));
     b->setTooltip ("Randomise (musical ranges)");
     b->onClick = [this, s] { ctx.proc.randomize (s); if (ctx.onTouch) ctx.onTouch ("RANDOM", "NEW SETTINGS"); };
-    addAndMakeVisible (b);
+    addAndMakeVisible (b); assign (b);
     return *b;
 }
 
@@ -89,6 +89,70 @@ void Panel::divider (juce::Graphics& g, float y, const juce::String& text)
     Draw::engraved (g, text, { 8.0f, y + 1.0f, (float) getWidth() - 16.0f, 10.0f }, light, 7.4f);
 }
 
+// ---------------------------------------------------------------- ARP page
+void Panel::buildArpPage (const juce::String& pre, bool withTarget, bool withLink)
+{
+    hasArpPage = true;
+    buildPage = 1;
+    arp.on    = &toggle (pre + "_on", "", "lamp");
+    arp.midi  = &toggle (pre + "_midi", "MIDI", "cap");
+    arp.mode  = &combo (pre + "_mode");
+    arp.oct   = &combo (pre + "_oct");
+    arp.div   = &combo (pre + "_div");
+    arp.gate  = &knob (pre + "_gate", "GATE");
+    arp.swing = &knob (pre + "_swing", "SWING");
+    arp.rate  = &knob (pre + "_rate", "RATE", true);
+    arp.sync  = &toggle (pre + "_sync", "SYNC", "cap");
+    arp.hold  = &toggle (pre + "_hold", "HOLD", "cap");
+    arp.latch = &toggle (pre + "_latch", "LATCH", "cap");
+    if (withTarget) arp.target = &combo ("earp_target");
+    if (withLink)   arp.link = &toggle ("zarp_link", "LINK ALL", "cap");
+    buildPage = 0;
+
+    arpButton.getProperties().set ("style", "cap");
+    arpButton.setClickingTogglesState (true);
+    arpButton.setTooltip ("Flip the panel to its arpeggiator");
+    arpButton.onClick = [this] { setPage (arpButton.getToggleState() ? 1 : 0); };
+    addAndMakeVisible (arpButton);
+    setPage (0);
+}
+
+void Panel::setPage (int p)
+{
+    page = p;
+    for (auto& [c, pg] : pageOf) c->setVisible (pg == p);
+    repaint();
+}
+
+void Panel::layoutArpPage (juce::Rectangle<int> btn)
+{
+    if (! hasArpPage) return;
+    arpButton.setBounds (btn);
+    const int w = getWidth(), m = 8, half = (w - 2 * m - 6) / 2;
+    place (*arp.on, 20, 74, 14);
+    arp.midi->setBounds (w - 52, 66, 44, 15);
+    arp.mode->setBounds (m, 98, w - 2 * m, 18);
+    arp.oct->setBounds (m, 132, half, 18);
+    arp.div->setBounds (m + half + 6, 132, half, 18);
+    place (*arp.gate, col (0, 3), 182, 36); place (*arp.swing, col (1, 3), 182, 36); place (*arp.rate, col (2, 3), 184, 30);
+    const int third = (w - 2 * m - 8) / 3;
+    arp.sync->setBounds (m, 220, third, 15); arp.hold->setBounds (m + third + 4, 220, third, 15); arp.latch->setBounds (m + 2 * (third + 4), 220, third, 15);
+    if (arp.target != nullptr) arp.target->setBounds (m, 256, w - 2 * m, 18);
+    if (arp.link != nullptr)   arp.link->setBounds (m, 256, w - 2 * m, 16);
+}
+
+void Panel::paintArpDecor (juce::Graphics& g)
+{
+    const float w = (float) getWidth();
+    divider (g, 58, "ARPEGGIATOR");
+    Draw::engraved (g, "ON", { 30, 69, 40, 10 }, light, 8.0f, juce::Justification::centredLeft);
+    Draw::engraved (g, "DIRECTION", { 8, 87, w - 16, 10 }, light, 7.4f, juce::Justification::centredLeft);
+    Draw::engraved (g, "OCTAVES", { 8, 121, w * 0.5f, 10 }, light, 7.4f, juce::Justification::centredLeft);
+    Draw::engraved (g, "DIVISION", { w * 0.5f + 3, 121, w * 0.5f, 10 }, light, 7.4f, juce::Justification::centredLeft);
+    if (arp.target != nullptr) Draw::engraved (g, "SOURCES", { 8, 245, w - 16, 10 }, light, 7.4f, juce::Justification::centredLeft);
+    if (arp.link != nullptr)   Draw::engraved (g, "ALL ZED ARPS FOLLOW THIS ONE", { 8, 274, w - 16, 10 }, light, 6.8f);
+}
+
 void Panel::paint (juce::Graphics& g)
 {
     paintPlate (g);
@@ -98,7 +162,8 @@ void Panel::paint (juce::Graphics& g)
         auto b = comp->getBounds().toFloat();
         Draw::engraved (g, text, { b.getCentreX() - 32.0f, b.getBottom() - 1.0f, 64.0f, 10.0f }, light, 8.4f);
     }
-    paintDecor (g);
+    paintHeader (g);
+    if (page == 1) paintArpDecor (g); else paintDecor (g);
 }
 
 // ================================================================== SYSTEM
@@ -271,12 +336,14 @@ EjchMasterPanel::EjchMasterPanel (UiContext& c) : Panel (c, Material::Aluminium,
     sMidi = &toggle ("self_midi", "MIDI", "cap");
     freq  = &knob ("self_freq", "FREQ");
     rate  = &knob ("self_rate", "RATE", true);
+    buildArpPage ("earp", true, false);
 }
 
 void EjchMasterPanel::resized()
 {
     const int w = getWidth();
-    rnd->setBounds ((int) cx() - 20, 34, 40, 16);
+    rnd->setBounds (8, 34, 40, 16);
+    layoutArpPage ({ w - 48, 34, 40, 16 });
     place (*morph, 40, 86, 50); place (*spread, (float) w - 28, 74, 32); place (*vol, (float) w - 28, 122, 32);
     place (*glide, 20, 168, 14); place (*gtime, 64, 166, 30); place (*gpitch, (float) w - 22, 166, 30);
     for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 214, 24);
@@ -286,9 +353,10 @@ void EjchMasterPanel::resized()
     place (*freq, col (0, 2), 306, 30); place (*rate, col (1, 2), 306, 26);
 }
 
+void EjchMasterPanel::paintHeader (juce::Graphics& g) { title (g, "EJCH MASTER", 13.0f, 11.5f); }
+
 void EjchMasterPanel::paintDecor (juce::Graphics& g)
 {
-    title (g, "EJCH MASTER", 13.0f, 11.5f);
     divider (g, 236, "SELF-OSCILLATOR");
 }
 
@@ -316,7 +384,8 @@ ZedModulePanel::ZedModulePanel (UiContext& c, int index) : Panel (c, Material::G
     const char* e[] { "A", "D", "S", "R" };
     for (int i = 0; i < 4; ++i) env[(size_t) i] = &knob (pre + "_" + juce::String (e[i]).toLowerCase(), e[i], true);
     if (idx == 2) chorus = &combo ("z3_chorus");
-    addAndMakeVisible (info);
+    addAndMakeVisible (info); assign (&info);
+    buildArpPage ("z" + juce::String (idx + 1) + "arp", false, idx == 0);
     info.setDotPitch (1.0f);
     startTimerHz (8);
 }
@@ -326,6 +395,7 @@ void ZedModulePanel::resized()
     const int w = getWidth();
     place (*on, 20, 48, 14);
     osc1->setBounds (36, 40, 56, 16); osc2->setBounds (96, 40, 56, 16); rnd->setBounds (w - 52, 40, 42, 16);
+    layoutArpPage ({ 156, 40, 42, 16 });
     if (chorus != nullptr) { info.setBounds (12, 62, w - 122, 20); chorus->setBounds (w - 104, 62, 92, 20); }
     else info.setBounds (12, 62, w - 24, 20);
     place (*vol, col (0, 4), 122, 46); place (*tune, col (1, 4), 122, 46); place (*glide, col (2, 4), 122, 46); place (*gtime, col (3, 4), 122, 46);
@@ -335,7 +405,7 @@ void ZedModulePanel::resized()
     for (int i = 0; i < 4; ++i) place (*env[(size_t) i], col (i, 4), 305, 34);
 }
 
-void ZedModulePanel::paintDecor (juce::Graphics& g)
+void ZedModulePanel::paintHeader (juce::Graphics& g)
 {
     // painted cockpit-style zone band carrying the module name
     auto band = juce::Rectangle<float> (2.0f, 16.0f, (float) getWidth() - 4.0f, 18.0f);
@@ -344,6 +414,10 @@ void ZedModulePanel::paintDecor (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.25f)); g.drawHorizontalLine ((int) band.getY(), band.getX(), band.getRight());
     g.setFont (Fonts::extraBold (15.0f).withExtraKerningFactor (0.12f));
     g.setColour (Palette::gaugeInk); g.drawText (zedDisplayName (idx), band, juce::Justification::centred, false);
+}
+
+void ZedModulePanel::paintDecor (juce::Graphics& g)
+{
     g.setColour (zone.withAlpha (0.5f)); g.drawHorizontalLine (90, 10.0f, (float) getWidth() - 10.0f);
 }
 
