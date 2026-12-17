@@ -9,6 +9,7 @@
 using namespace bby;
 static constexpr double SR = 48000.0;
 static int failures = 0;
+static constexpr double kPiD = 3.14159265358979323846;   // M_PI is not standard (MSVC)
 static void check (const std::string& name, bool ok, const std::string& d = {})
 { if (! ok) ++failures; std::printf ("  %-52s %s %s\n", name.c_str(), ok ? "OK  " : "FAIL", d.c_str()); }
 static std::string f2 (double x) { char b[40]; std::snprintf (b, 40, "%.2f", x); return b; }
@@ -33,8 +34,8 @@ static double binDb (const std::vector<float>& x, size_t a, size_t N, double hz)
     std::complex<double> acc = 0;
     for (size_t i = 0; i < N; ++i)
     {
-        const double w = 0.5 - 0.5 * std::cos (2 * M_PI * i / (N - 1));
-        acc += std::polar (w * x[a + i], -2 * M_PI * hz * (double) i / SR);
+        const double w = 0.5 - 0.5 * std::cos (2 * kPiD * i / (N - 1));
+        acc += std::polar (w * x[a + i], -2 * kPiD * hz * (double) i / SR);
     }
     return 20 * std::log10 (std::abs (acc) / (N * 0.25) + 1e-12);
 }
@@ -90,7 +91,7 @@ int main()
     {
         // 4.5 kHz sine, hard clip at high drive: aliases land in 0.5–4 kHz where no harmonic exists
         const size_t N = 16384; std::vector<float> in (N + 4096), oL, oR;
-        for (size_t i = 0; i < in.size(); ++i) in[i] = 0.5f * (float) std::sin (2 * M_PI * 4500.0 * i / SR);
+        for (size_t i = 0; i < in.size(); ++i) in[i] = 0.5f * (float) std::sin (2 * kPiD * 4500.0 * i / SR);
         FxParams p; p.mode = 1; p.dist.on = true; p.dist.mode = DistHard; p.dist.character = 1.0f; p.dist.drive = 30.0f; p.dist.mix = 1.0f; p.dist.output = 0.0f;
         runRack (p, in, in, oL, oR);
         std::vector<float> naive (in.size());
@@ -121,7 +122,7 @@ int main()
     }
     {
         const size_t N = 16384; std::vector<float> in (N + 4096), oL, oR;
-        for (size_t i = 0; i < in.size(); ++i) in[i] = 0.5f * (float) std::sin (2 * M_PI * 440.0 * i / SR);
+        for (size_t i = 0; i < in.size(); ++i) in[i] = 0.5f * (float) std::sin (2 * kPiD * 440.0 * i / SR);
         FxParams p; p.mode = 1; p.sat.on = true; p.sat.drive = 12.0f; p.sat.bias = 0.0f; p.sat.harmonics = 0.0f; p.sat.warmth = 0.0f; p.sat.mix = 1.0f;
         runRack (p, in, in, oL, oR);
         const double h2a = binDb (oL, 4096, N, 880) - binDb (oL, 4096, N, 440);
@@ -132,7 +133,7 @@ int main()
     }
     {
         // latency: dist with MIX 0 must be bit-transparent; with MIX 1 at low drive the LF delay must be ≤ 3 samples
-        std::vector<float> in (8000, 0.0f), oL, oR; for (size_t i = 0; i < in.size(); ++i) in[i] = (float) std::sin (2 * M_PI * 200.0 * i / SR) * 0.1f;
+        std::vector<float> in (8000, 0.0f), oL, oR; for (size_t i = 0; i < in.size(); ++i) in[i] = (float) std::sin (2 * kPiD * 200.0 * i / SR) * 0.1f;
         FxParams p; p.mode = 1; p.dist.on = true; p.dist.drive = 0.0f; p.dist.mix = 0.0f; p.dist.output = 0.0f;
         runRack (p, in, in, oL, oR);
         double md = 0; for (size_t i = 0; i < in.size(); ++i) md = std::max (md, (double) std::abs (oL[i] - in[i]));
