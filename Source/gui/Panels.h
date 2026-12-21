@@ -25,7 +25,8 @@ struct UiContext
 class Panel : public juce::Component
 {
 public:
-    Panel (UiContext& c, Material m, bool onLight, int widthHp) : ctx (c), material (m), light (onLight), hp (widthHp) {}
+    Panel (UiContext& c, Material m, bool onLight, int widthHp)
+        : ctx (c), material (kUniformGreyFaceplates ? Material::Aluminium : m), light (kUniformGreyFaceplates || onLight), hp (widthHp) {}
     void paint (juce::Graphics&) override;
     int widthHp() const { return hp; }
 

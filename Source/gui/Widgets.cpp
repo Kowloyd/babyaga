@@ -75,6 +75,34 @@ const juce::Image& brushedTile (Material m)
 }
 } // namespace
 
+/** Tileable walnut grain (vertical, 2× density): growth rings warped by low-frequency noise + pores. */
+static const juce::Image& woodTile()
+{
+    static juce::Image img;
+    if (img.isValid()) return img;
+    const int W = 128, H = 1024;
+    img = juce::Image (juce::Image::RGB, W, H, true);
+    juce::Random rnd (0x57A1);
+    float warp[64]; for (auto& w : warp) w = rnd.nextFloat();
+    auto noise = [&] (float y) { const float p = y / (float) H * 8.0f; const int i = (int) p; const float f = p - (float) i;
+                                 const float a = warp[i & 63], b = warp[(i + 1) & 63]; return a + (b - a) * (f * f * (3 - 2 * f)); };
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
+        {
+            const float yy = (float) y;
+            const float bend = 18.0f * std::sin (yy * 0.0061f + 1.3f) + 9.0f * noise (yy) + 4.0f * std::sin (yy * 0.023f);
+            float ring = std::sin (((float) x + bend) * 0.42f + 2.0f * std::sin (yy * 0.004f));
+            ring = 0.5f + 0.5f * ring; ring = ring * ring * ring;
+            const float pores = rnd.nextFloat() < 0.04f ? 0.35f : 0.0f;
+            const float streak = 0.12f * std::sin ((float) x * 2.7f + yy * 0.002f);
+            float v = juce::jlimit (0.0f, 1.0f, 0.55f - 0.45f * ring + streak - pores);
+            const auto c = v < 0.5f ? Palette::woodDark.interpolatedWith (Palette::woodBase, v * 2.0f)
+                                    : Palette::woodBase.interpolatedWith (Palette::woodLight, (v - 0.5f) * 2.0f);
+            img.setPixelAt (x, y, c);
+        }
+    return img;
+}
+
 // ============================================================ drawing ===
 namespace Draw
 {
@@ -158,6 +186,28 @@ void faceplate (juce::Graphics& g, juce::Rectangle<float> r, Material m, bool on
     g.setColour ((onLight ? Palette::engraveDark : Palette::engraveLight).withAlpha (0.55f));
     g.drawText (juce::String::fromUTF8 ("fiftyONE\xc2\xb3"), juce::Rectangle<float> (r.getX(), r.getBottom() - 26.0f, r.getWidth(), 9.0f),
                 juce::Justification::centred, false);
+}
+
+void wood (juce::Graphics& g, juce::Rectangle<float> r, bool vertical)
+{
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (r.toNearestInt());
+        const auto& tile = woodTile();
+        // tile is drawn at 2× density; rotate for horizontal grain
+        auto t = vertical ? juce::AffineTransform::scale (0.5f).translated (r.getX(), r.getY())
+                          : juce::AffineTransform::scale (0.5f).rotated (-juce::MathConstants<float>::halfPi).translated (r.getX(), r.getBottom());
+        g.setFillType (juce::FillType (tile, t));
+        g.fillRect (r);
+        // lacquer: soft highlight band along the rounded edge
+        juce::ColourGradient sheen = vertical
+            ? juce::ColourGradient (juce::Colours::black.withAlpha (0.35f), r.getX(), r.getY(), juce::Colours::black.withAlpha (0.45f), r.getRight(), r.getY(), false)
+            : juce::ColourGradient (juce::Colours::black.withAlpha (0.35f), r.getX(), r.getY(), juce::Colours::black.withAlpha (0.45f), r.getX(), r.getBottom(), false);
+        sheen.addColour (0.3, juce::Colours::white.withAlpha (0.12f));
+        sheen.addColour (0.55, juce::Colours::transparentWhite);
+        g.setGradientFill (sheen); g.fillRect (r);
+    }
+    g.setColour (juce::Colours::black.withAlpha (0.6f)); g.drawRect (r, 0.8f);
 }
 
 void rail (juce::Graphics& g, juce::Rectangle<float> r)

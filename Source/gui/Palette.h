@@ -59,6 +59,18 @@ inline juce::String zedDisplayName (int i)
 
 enum class Material { Aluminium, Anthracite, Bronze, Graphite };
 
+/** Theme switch: every module faceplate in the same brushed grey metal (engraving dark on light metal).
+    Set to false to return to the mixed anthracite / bronze / graphite faceplates. */
+constexpr bool kUniformGreyFaceplates = true;
+
+namespace Palette
+{
+    // ---- walnut case frame ----------------------------------------------
+    const juce::Colour woodBase  { 0xff5A3A22 };
+    const juce::Colour woodDark  { 0xff32200F };
+    const juce::Colour woodLight { 0xff8A5E3A };
+}
+
 /** Montserrat faces embedded as binary data. */
 struct Fonts
 {

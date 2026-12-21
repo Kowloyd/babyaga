@@ -366,7 +366,7 @@ void TexturePanel::resized()
 void TexturePanel::paintDecor (juce::Graphics& g)
 {
     title (g, "TEXTURE");
-    Draw::engraved (g, "GENERATORS", { 8, 56, (float) getWidth() - 16, 10 }, false, 7.4f);
+    Draw::engraved (g, "GENERATORS", { 8, 56, (float) getWidth() - 16, 10 }, light, 7.4f);
     divider (g, 154, "FIELD SHAPING");
 }
 
@@ -682,9 +682,9 @@ void PerformModule::paintDecor (juce::Graphics& g)
 {
     title (g, "PERFORM");
     const float colX = 62.0f, colW = (float) getWidth() - 70.0f;
-    Draw::engraved (g, "RIBBON", { 10, 296, 48, 10 }, false, 8.0f);
-    Draw::engraved (g, "TARGET", { colX, 72, colW, 10 }, false, 7.6f);
-    Draw::engraved (g, "GLOBAL", { colX, 198, colW, 10 }, false, 7.6f);
+    Draw::engraved (g, "RIBBON", { 10, 296, 48, 10 }, light, 8.0f);
+    Draw::engraved (g, "TARGET", { colX, 72, colW, 10 }, light, 7.6f);
+    Draw::engraved (g, "GLOBAL", { colX, 198, colW, 10 }, light, 7.6f);
 
     // fiftyONE³ — Montserrat, lower-right corner of the instrument
     const auto r = juce::Rectangle<float> (colX, 302, colW + 2.0f, 26);
@@ -692,7 +692,7 @@ void PerformModule::paintDecor (juce::Graphics& g)
     const float wa = juce::GlyphArrangement::getStringWidth (fl, "fifty");
     const float wb = juce::GlyphArrangement::getStringWidth (fb, "ONE");
     const float x = r.getRight() - wa - wb - 7.0f;
-    g.setColour (Palette::engraveLight);
+    g.setColour (light ? Palette::engraveDark : Palette::engraveLight);
     g.setFont (fl); g.drawText ("fifty", juce::Rectangle<float> (x, r.getY(), wa + 2, r.getHeight()), juce::Justification::centredLeft, false);
     g.setFont (fb); g.drawText ("ONE", juce::Rectangle<float> (x + wa, r.getY(), wb + 2, r.getHeight()), juce::Justification::centredLeft, false);
     g.setFont (Fonts::semiBold (10.0f));

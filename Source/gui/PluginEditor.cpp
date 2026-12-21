@@ -6,7 +6,7 @@ using namespace bby::ui;
 // ================================================================ Content
 namespace
 {
-constexpr float kCaseSide = 14.0f, kHp = (1100.0f - 2.0f * kCaseSide) / 84.0f;   // 84 HP per row
+constexpr float kCaseSide = 22.0f, kHp = (1100.0f - 2.0f * kCaseSide) / 84.0f;   // 84 HP per row
 constexpr int kRowH = 360, kRow1Y = 8, kRow2Y = 392;
 }
 
@@ -50,21 +50,15 @@ void BabyagaContent::paint (juce::Graphics& g)
     // powder-coated case shell
     juce::ColourGradient shell (Palette::graphite.brighter (0.15f), 0, 0, Palette::bezel, 0, b.getBottom(), false);
     g.setGradientFill (shell); g.fillRect (b);
-    // brushed side cheeks with tread relief and corner screws
-    for (auto side : { juce::Rectangle<float> (0, 0, kCaseSide, b.getHeight()), juce::Rectangle<float> (b.getRight() - kCaseSide, 0, kCaseSide, b.getHeight()) })
-    {
-        Draw::plate (g, side, Material::Aluminium, false, 0.0f);
-        Draw::reliefTread (g, side, 0.09f);
-        Draw::screw (g, { side.getCentreX(), 20 }, 3.4f);
-        Draw::screw (g, { side.getCentreX(), b.getBottom() - 20 }, 3.4f);
-        Draw::screw (g, { side.getCentreX(), (float) kRow2Y - 12 }, 3.4f);
-    }
-    // rails: the panels cover them; the pair between the rows stays visible
+    // rails between the rows (the panels cover the others)
     const float x0 = kCaseSide, x1 = b.getRight() - kCaseSide;
     Draw::rail (g, { x0, (float) kRow1Y + kRowH, x1 - x0, 12.0f });
     Draw::rail (g, { x0, (float) kRow2Y - 12, x1 - x0, 12.0f });
-    Draw::rail (g, { x0, 0, x1 - x0, (float) kRow1Y });
-    Draw::rail (g, { x0, (float) kRow2Y + kRowH, x1 - x0, b.getBottom() - (float) (kRow2Y + kRowH) });
+    // walnut case frame: top and bottom edges, then the side cheeks over them (mitred look)
+    Draw::wood (g, { 0, 0, b.getWidth(), (float) kRow1Y }, false);
+    Draw::wood (g, { 0, (float) (kRow2Y + kRowH), b.getWidth(), b.getBottom() - (float) (kRow2Y + kRowH) }, false);
+    for (auto side : { juce::Rectangle<float> (0, 0, kCaseSide, b.getHeight()), juce::Rectangle<float> (b.getRight() - kCaseSide, 0, kCaseSide, b.getHeight()) })
+        Draw::wood (g, side, true);
 }
 
 // ================================================================= Editor

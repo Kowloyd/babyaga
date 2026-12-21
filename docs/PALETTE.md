@@ -42,6 +42,16 @@ gauge faces, needles and painted zone frames. Constants live in `Source/gui/Pale
 * **Instruments:** cream-faced needle meters, amber jewel lamps, chrome knurled knobs, black bakelite knobs,
   chrome bat-lever toggles, black rubber cap buttons, and black-glass dot-matrix displays (5 × 7 font).
 
+## Case & faceplates (v0.8 theme)
+
+- **All faceplates**: one uniform brushed grey aluminium (`Material::Aluminium`, light), with dark engraved
+  captions. Switch: `kUniformGreyFaceplates` in `Source/gui/Palette.h` (set `false` to restore the
+  per-module materials).
+- **Case frame**: walnut — 22 px side cheeks (vertical grain) and top/bottom strips (horizontal grain),
+  procedurally generated tile (`Draw::wood`), lacquer gradient, dark edge.
+  `woodDark #32200F` · `woodBase #5A3A22` · `woodLight #8A5E3A`.
+- ZED module title bands (sage / brick / cream) stay as the only colour accents to tell the three engines apart.
+
 ## Typography
 
 * `BABYAGA` — Montserrat ExtraBold, top left.

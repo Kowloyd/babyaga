@@ -107,8 +107,8 @@ void DelayModule::resized()
 void DelayModule::paintBody (juce::Graphics& g)
 {
     const float w = (float) getWidth();
-    Draw::engraved (g, "STEREO MODE", { 8, 63, w / 2 - 12, 10 }, false, 7.2f, juce::Justification::centredLeft);
-    Draw::engraved (g, "DIVISION (SYNC)", { w / 2 + 46, 63, w / 2 - 54, 10 }, false, 7.2f, juce::Justification::centredLeft);
+    Draw::engraved (g, "STEREO MODE", { 8, 63, w / 2 - 12, 10 }, light, 7.2f, juce::Justification::centredLeft);
+    Draw::engraved (g, "DIVISION (SYNC)", { w / 2 + 46, 63, w / 2 - 54, 10 }, light, 7.2f, juce::Justification::centredLeft);
     divider (g, 186, "FEEDBACK FILTER  ·  MODULATION");
 }
 
@@ -172,7 +172,7 @@ FxPanel::FxPanel (UiContext& c) : sends (c), delay (c), reverb (c), dist (c), sa
 
 void FxPanel::resized()
 {
-    const float side = 14.0f, hp = (1100.0f - 2.0f * side) / 84.0f;
+    const float side = 22.0f, hp = (1100.0f - 2.0f * side) / 84.0f;
     const int y = 214, h = 360;
     rackArea = { 0, y - 40, 1100, h + 56 };
     float x = side;
@@ -181,7 +181,7 @@ void FxPanel::resized()
         m->setBounds (juce::Rectangle<float> (x, (float) y, hp * (float) w - 1.0f, (float) h).toNearestInt());
         x += hp * (float) w;
     }
-    close.setBounds (1100 - 14 - 96, y - 32, 96, 24);
+    close.setBounds (1100 - 22 - 96, y - 32, 96, 24);
 }
 
 void FxPanel::paint (juce::Graphics& g)
@@ -190,15 +190,12 @@ void FxPanel::paint (juce::Graphics& g)
     auto r = rackArea.toFloat();
     juce::ColourGradient shell (Palette::graphite.brighter (0.15f), 0, r.getY(), Palette::bezel, 0, r.getBottom(), false);
     g.setGradientFill (shell); g.fillRect (r);
-    Draw::rail (g, { 14, r.getY() + 30, 1072, 10 });
-    Draw::rail (g, { 14, r.getBottom() - 16, 1072, 12 });
-    for (auto sx : { 0.0f, 1086.0f })
-    {
-        Draw::plate (g, { sx, r.getY(), 14, r.getHeight() }, Material::Aluminium, false, 0.0f);
-        Draw::reliefTread (g, { sx, r.getY(), 14, r.getHeight() }, 0.09f);
-    }
-    Draw::placard (g, { 16, r.getY() + 6, 260, 20 }, "MASTER EFFECTS  ·  FX", 12.5f);
-    Draw::engraved (g, "ZERO-LATENCY  ·  4x / 2x IIR OVERSAMPLING ON THE NON-LINEAR STAGES", { 286, r.getY() + 6, 560, 20 }, false, 7.6f, juce::Justification::centredLeft);
+    Draw::rail (g, { 22, r.getY() + 30, 1056, 10 });
+    Draw::rail (g, { 22, r.getBottom() - 16, 1056, 12 });
+    for (auto sx : { 0.0f, 1078.0f })
+        Draw::wood (g, { sx, r.getY(), 22, r.getHeight() }, true);
+    Draw::placard (g, { 26, r.getY() + 6, 260, 20 }, "MASTER EFFECTS  ·  FX", 12.5f);
+    Draw::engraved (g, "ZERO-LATENCY  ·  4x / 2x IIR OVERSAMPLING ON THE NON-LINEAR STAGES", { 296, r.getY() + 6, 560, 20 }, false, 7.6f, juce::Justification::centredLeft);
 }
 
 void FxPanel::mouseDown (const juce::MouseEvent& e)

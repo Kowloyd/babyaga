@@ -17,6 +17,8 @@ namespace Draw
     void faceplate (juce::Graphics&, juce::Rectangle<float>, Material, bool onLight, bool makerMark = true);
     /** Horizontal Eurorack rail (extruded aluminium with threaded-strip channel). */
     void rail (juce::Graphics&, juce::Rectangle<float>);
+    /** Oiled walnut with lacquer sheen and rounded, light-catching edges (case frame). */
+    void wood (juce::Graphics&, juce::Rectangle<float>, bool verticalGrain);
     /** Recessed well (for displays, ribbon, meters). */
     void well (juce::Graphics&, juce::Rectangle<float>, float corner = 3.0f);
     /** Raised diamond-tread relief pattern (subtle, for chassis bands). */
