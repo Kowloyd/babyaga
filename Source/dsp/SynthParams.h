@@ -8,6 +8,8 @@
 #include "ejch/MatrixLooper.h"
 #include "fx/FxRack.h"
 #include <array>
+#include <algorithm>
+#include <cmath>
 
 namespace bby
 {
@@ -153,6 +155,81 @@ inline uint8_t arpTargetMask (int choice)
     }
 }
 
+
+// ---------------------------------------------------------------- global patch matrix
+/** Sources: 0–5 EM 1–6 · 6 TEXTURE · 7 HYBRID · 8–10 DURMITOR/LOVĆEN/PROKLETIJE · 11 LOOPER.
+    Destinations: 0–2 ZED module inputs (their filter) · 3 FIELD resonator · 4 LOOPER input · 5 OUTPUT.
+    ZED→ZED links and ZED→OUT live in ZedRoutingParams; EJCH→LOOPER is the looper source selector.
+    External inputs are processed by the destination and go to the output only (never re-sent),
+    so no audio feedback loop can be built through the matrix. */
+constexpr int kPatchSources = 12, kPatchDests = 6;
+enum PatchSrc : int { PsEm1 = 0, PsTex = 6, PsHyb = 7, PsZed1 = 8, PsLoop = 11 };
+enum PatchDst : int { PdZed1 = 0, PdField = 3, PdLoop = 4, PdOut = 5 };
+inline bool patchCellValid (int s, int d)
+{
+    if (d < 3) return ! (s >= PsZed1 && s < PsLoop);        // ZED→ZED handled by ZedRoutingParams
+    if (d == PdLoop) return s >= PsZed1 && s < PsLoop;       // EJCH→loop via source selector; loop→loop invalid
+    if (d == PdOut) return s < PsZed1 || s == PsLoop;        // ZED→OUT via ZedRoutingParams
+    return true;                                              // FIELD accepts everything
+}
+enum FieldType : int { FieldLow = 0, FieldBand, FieldHigh, FieldComb, FieldTypeCount };
+struct PatchParams
+{
+    float send[kPatchSources][kPatchDests] {};
+    float ring[kNumEmModules][kNumEmModules] {};   // [from][to] ring modulation, only from < to (per voice)
+    int   fieldType = FieldBand;
+    float fieldFreq = 0.5f, fieldRes = 0.5f, fieldLevel = 0.8f;
+    PatchParams() { for (int s = 0; s < 8; ++s) send[s][PdOut] = 1.0f; send[PsLoop][PdOut] = 1.0f; }
+};
+
+// ---------------------------------------------------------------- MPE
+enum MpeDest : int { MpeOff = 0, MpeAmp, MpeCutoff, MpePitch, MpeVibrato, MpeWave, MpeReso, MpeDestCount };
+inline const char* mpeDestName (int d)
+{
+    static const char* n[] { "OFF", "AMP", "CUTOFF", "PITCH", "VIBRATO", "WAVE", "RESO" };
+    return n[std::clamp (d, 0, (int) MpeDestCount - 1)];
+}
+struct MpeDim { int dest = MpeOff; float amount = 0.5f; float curve = 0.0f; };   // amount −1..+1 · curve −1 (log) .. +1 (exp)
+inline float mpeCurve (float x, float curve)
+{
+    x = std::clamp (x, 0.0f, 1.0f);
+    return curve >= 0.0f ? std::pow (x, 1.0f + curve * 3.0f) : 1.0f - std::pow (1.0f - x, 1.0f - curve * 3.0f);
+}
+struct MpeParams
+{
+    bool  on = false;
+    int   zone = 0;            // 0 LOWER (master ch 1, members 2…) · 1 UPPER (master ch 16, members 15…)
+    int   members = 15;        // 1..15
+    float bendRange = 48.0f;   // per-note pitch bend range, semitones
+    MpeDim pressure { MpeCutoff, 0.5f, 0.0f };
+    MpeDim slide    { MpeWave,   0.4f, 0.0f };
+    MpeDim strike   { MpeOff,    0.5f, 0.0f };
+    float smoothing = 0.3f;    // 0..1 → 1..40 ms
+};
+
+// ---------------------------------------------------------------- keyboard split
+struct SplitZone
+{
+    bool  on = true;
+    int   lo = 0, hi = 127;
+    int   channel = 0;         // 0 = omni
+    int   transpose = 0;       // −24..+24
+    int   octave = 0;          // −3..+3
+    int   velLo = 1, velHi = 127;
+    float volume = 1.0f;
+};
+// ---------------------------------------------------------------- LOCK (protect from RANDOM)
+enum LockSection : int { LkEm1 = 0, LkTex = 6, LkHyb, LkEjch, LkEjchArp, LkLooper, LkZed1, LkZedMaster = 14, LkZedArps, LkFx, LkPatch, LkMpeSplit, kNumLockSections };
+inline const char* lockSectionName (int i)
+{
+    static const char* n[] { "EM 1", "EM 2", "EM 3", "EM 4", "EM 5", "EM 6", "TEXTURE", "HYBRID PM", "EJCH MASTER", "EJCH ARP",
+                             "LOOPER", "DURMITOR", "LOV\xc4\x86" "EN", "PROKLETIJE", "ZED MASTER", "ZED ARPS", "EFFECTS", "PATCH MATRIX", "MPE + SPLIT" };
+    return n[std::clamp (i, 0, (int) kNumLockSections - 1)];
+}
+
+/** Zone 0 → EJCH · 1 → DURMITOR · 2 → LOVĆEN · 3 → PROKLETIJE. Overlapping ranges layer. */
+struct SplitParams { bool on = false; std::array<SplitZone, 4> zone; };
+
 struct SynthParams
 {
     std::array<EmModuleParams, kNumEmModules> em;
@@ -169,5 +246,9 @@ struct SynthParams
     bool             zedArpLink = false;    // DURMITOR arp drives all three (shared settings + phase)
     LooperParams     looper;
     FxParams         fx;
+    PatchParams      patch;
+    MpeParams        mpe;
+    SplitParams      split;
+    std::array<bool, kNumLockSections> locks {};   // GUI/random only — the DSP ignores them
 };
 } // namespace bby

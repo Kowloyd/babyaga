@@ -49,6 +49,7 @@ struct Smoother
     void prepare (double sr, float ms = 20.0f) noexcept { coeff = std::exp (-1.0f / (float) (sr * ms * 0.001)); }
     void reset (float v) noexcept { cur = target = v; }
     void set (float v) noexcept   { target = v; }
+    void snap (float v) noexcept  { target = cur = v; }
     inline float next() noexcept  { cur = target + (cur - target) * coeff; return cur; }
 };
 

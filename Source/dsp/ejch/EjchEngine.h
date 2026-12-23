@@ -9,6 +9,7 @@
 #include "EmSources.h"
 #include "TextureGenerator.h"
 #include "HybridModel.h"
+#include "../core/Mpe.h"
 #include "../core/VoicePool.h"
 #include "../core/Oscillator.h"
 #include "../SynthParams.h"
@@ -23,6 +24,8 @@ struct EjchShared
     float texPhase = 0.0f; bool texTrig = false; float texLfo = 0.0f;
     float texRatio = 1.0f, hybRatio = 1.0f;
     float pitchOffset = 0.0f;                     // bend + ribbon, semitones
+    std::array<std::array<float, kNumEmModules>, kNumEmModules> ring {};   // [from][to], from < to
+    uint8_t computeMask = 0x3F;                   // EM modules to render (audible or used as ring source)
     const SynthParams* p = nullptr;
 };
 
@@ -43,8 +46,10 @@ public:
         note = n; vel = 0.25f + 0.75f * n.velocity; mask = n.mask;
         const float start = m.ejch.glideOn ? fromNote + m.ejch.glidePitch : (float) n.note;
         glide.set (start, (float) n.note, m.ejch.glideOn ? m.ejch.glideTime : 0.0f, sampleRate);
-        if (! env.isActive() && ! hyb.isActive()) resetState();
-        env.noteOn(); hyb.noteOn();
+        if (! env.isActive() && ! hyb.isActive()) { resetState(); for (auto& f : tilt) f = 0.0f; }
+        mpe.start (n, sampleRate);
+        env.noteOn();
+        if (m.hybrid.on) hyb.noteOn();
     }
     void release() { env.noteOff(); hyb.noteOff(); }
     void steal()   { env.kill(); hyb.kill(); }
@@ -54,43 +59,67 @@ public:
 
     const SynthParams* params = nullptr;
 
-    /** L/R: full voice output. tL/tR: only the sources in `tapMask` (looper input). */
-    inline void render (EjchShared& sh, float& L, float& R, float& tL, float& tR, uint8_t tapMask) noexcept
+    VoiceMpe mpe;
+
+    /** Adds this voice into the per-source accumulators: 0–5 EM 1–6 · 6 texture · 7 hybrid. */
+    inline void render (EjchShared& sh, float (&accL)[8], float (&accR)[8]) noexcept
     {
-        L = R = tL = tR = 0.0f;
         if (! isActive()) return;
         const auto& p = *sh.p;
+        if (! p.hybrid.on && hyb.isActive()) hyb.reset (seed + 7u);   // hybrid switched off: free the voice
+        if ((ctr++ & 15) == 0) mpe.update (16);
         env.setParams (p.ejch.env);
-        const float e = env.next() * vel;
-        const float baseHz = midiToHz (glide.next() + sh.pitchOffset);
+        const float ex = mpe.cur.amp;
+        const float e = env.next() * vel * ex;
+        const float baseHz = midiToHz (glide.next() + sh.pitchOffset + mpe.pitchNow());
+        // per-voice MPE tone tilt (shelf around 1.8 kHz): >0 brighter, <0 darker
+        const float tk = clampf (mpe.cur.cut * 0.25f, -1.0f, 1.0f);
+        const bool tiltOn = std::abs (tk) > 1.0e-3f;
+        auto tone = [&] (int k, float& l, float& r)
+        {
+            if (! tiltOn) return;
+            auto& sl = tilt[(size_t) (k * 2)]; auto& sr2 = tilt[(size_t) (k * 2 + 1)];
+            sl += (l - sl) * kTiltCoef; sr2 += (r - sr2) * kTiltCoef;
+            if (tk > 0.0f) { l += (l - sl) * tk * 2.0f; r += (r - sr2) * tk * 2.0f; }
+            else { l = lerp (l, sl, -tk); r = lerp (r, sr2, -tk); }
+        };
 
         if (e > 1.0e-6f)
         {
+            float mono[kNumEmModules] {};
             for (int i = 0; i < kNumEmModules; ++i)
             {
                 if (! (mask & (1u << i))) continue;
-                if (sh.gainL[(size_t) i] + sh.gainR[(size_t) i] < 1.0e-5f) continue;
+                if (! (sh.computeMask & (1u << i))) continue;
                 EmCtx c = sh.ctx[(size_t) i];
                 c.f0 = clampf (baseHz * sh.tuneRatio[(size_t) i], 8.0f, 18000.0f);
                 float l, r; em[(size_t) i].render (p.em[(size_t) i].model, c, l, r);
-                l *= sh.gainL[(size_t) i]; r *= sh.gainR[(size_t) i];
-                L += l; R += r;
-                if (tapMask & (1u << i)) { tL += l; tR += r; }
+                mono[i] = clampf ((l + r) * 1.5f, -1.0f, 1.0f);
+                // patch matrix: ring modulation from lower-numbered modules (feed-forward, cycle-free)
+                for (int j = 0; j < i; ++j)
+                {
+                    const float a = sh.ring[(size_t) j][(size_t) i];
+                    if (a > 1.0e-4f) { const float g = (1.0f - a) + a * mono[j]; l *= g; r *= g; }
+                }
+                l *= sh.gainL[(size_t) i] * e; r *= sh.gainR[(size_t) i] * e;
+                tone (i, l, r);
+                accL[i] += l; accR[i] += r;
             }
             if (p.texture.on && (mask & 0x40))
             {
                 float l, r;
                 tex.render (p.texture, clampf (baseHz * sh.texRatio, 8.0f, 16000.0f), sh.texPhase, sh.texTrig, sh.texLfo, l, r);
-                L += l * p.texture.volume; R += r * p.texture.volume;
-                if (tapMask & 0x40) { tL += l * p.texture.volume; tR += r * p.texture.volume; }
+                l *= p.texture.volume * e; r *= p.texture.volume * e;
+                tone (6, l, r);
+                accL[6] += l; accR[6] += r;
             }
-            L *= e; R *= e; tL *= e; tR *= e;
         }
         if (p.hybrid.on && (mask & 0x80))
         {
             float l, r; hyb.render (p.hybrid, baseHz * sh.hybRatio, l, r);
-            L += l * vel; R += r * vel;
-            if (tapMask & 0x80) { tL += l * vel; tR += r * vel; }
+            l *= vel * ex; r *= vel * ex;
+            tone (7, l, r);
+            accL[7] += l; accR[7] += r;
         }
     }
 
@@ -104,6 +133,9 @@ private:
     double sampleRate = 48000.0;
     uint32_t seed = 1;
     NoteInfo note; float vel = 1.0f; uint8_t mask = 0xFF;
+    uint32_t ctr = 0;
+    std::array<float, 16> tilt {};
+    static constexpr float kTiltCoef = 0.21f;   // ≈ 1.8 kHz one-pole at 48 kHz
     Glide glide;
     Adsr env;
     std::array<EmSource, kNumEmModules> em;
@@ -121,19 +153,22 @@ public:
         for (auto& v : pool.voices) { v.params = &cur; v.prepare (sr, s++ * 7919u); }
         drone.params = &cur; drone.prepare (sr, 99991u);
         for (auto& g : sgL) g.prepare (sr, 30.0f);
+        gainsPrimed = false;
         for (auto& g : sgR) g.prepare (sr, 30.0f);
         bendSm.prepare (sr, 8.0f);
-        dcL.prepare (sr); dcR.prepare (sr);
+        for (auto& d : dc) d.prepare (sr);
     }
 
     void setParams (const SynthParams& p) { cur = p; }
+    /** Shared MPE state (owned by the synth); every voice follows its own channel. */
+    void setMpe (const MpeState* m) { for (auto& v : pool.voices) v.mpe.st = m; drone.mpe.st = m; }
 
     void noteOn (const NoteInfo& n)
     {
         pool.noteOn (n);
         if (cur.ejch.selfOsc) { droneNote = n.note; droneFollow = true; }
     }
-    void noteOff (int note, int tag = 0) { pool.noteOff (note, tag); }
+    void noteOff (int note, int tag = 0, int expr = 0) { pool.noteOff (note, tag, expr); }
     void sustain (bool on)  { pool.setSustain (on); }
     void allNotesOff()      { pool.allNotesOff(); drone.release(); droneRunning = false; }
     void setPitchOffset (float semis) { bendSm.set (semis); }
@@ -142,10 +177,11 @@ public:
     int selfOscMidiNote() const { return droneRunning ? currentDroneNote : -1; }
     int activeVoices() const { return pool.activeCount() + (droneRunning ? 1 : 0); }
 
+    static constexpr int kNumBuses = 8;   // 0–5 EM 1–6 · 6 texture · 7 hybrid
     /** Render `n` samples starting at transport position `ppq` (already offset for this segment).
-        If tapL/tapR are given, the sources in `tapMask` are also summed there (looper input, pre-volume). */
-    void render (float* outL, float* outR, int n, const Transport& t, double ppq,
-                 float* tapL = nullptr, float* tapR = nullptr, uint8_t tapMask = 0)
+        Each source is ADDED to its own stereo bus (DC-blocked, pre EJCH volume) — the synth's
+        patch matrix mixes them to the output, the ZED inputs, the FIELD resonator and the looper. */
+    void render (float* const* busL, float* const* busR, int n, const Transport& t, double ppq)
     {
         pool.servicePending();
         computeBlockTargets();
@@ -173,14 +209,14 @@ public:
 
             if (droneRetrig && clockFor (droneClockPh, cur.ejch.selfRate, tempoLocked, q, t.bpm)) { drone.release(); drone.start ({ currentDroneNote, 0.9f, 1 }, (float) currentDroneNote, true); }
 
-            float L = 0.0f, R = 0.0f, TL = 0.0f, TR = 0.0f, l, r, tl, tr;
-            for (auto& v : pool.voices) { v.render (sh, l, r, tl, tr, tapMask); L += l; R += r; TL += tl; TR += tr; }
-            if (droneRunning || drone.isActive()) { drone.render (sh, l, r, tl, tr, tapMask); L += l; R += r; TL += tl; TR += tr; }
-            if (tapL != nullptr) { tapL[i] += TL * 0.5f; tapR[i] += TR * 0.5f; }
-
-            const float vol = cur.ejch.volume;
-            outL[i] += dcL.process (L) * vol * 0.5f;
-            outR[i] += dcR.process (R) * vol * 0.5f;
+            float aL[kNumBuses] {}, aR[kNumBuses] {};
+            for (auto& v : pool.voices) v.render (sh, aL, aR);
+            if (droneRunning || drone.isActive()) drone.render (sh, aL, aR);
+            for (int k = 0; k < kNumBuses; ++k)
+            {
+                busL[k][i] += dc[(size_t) (k * 2)].process (aL[k]) * 0.5f;
+                busR[k][i] += dc[(size_t) (k * 2 + 1)].process (aR[k]) * 0.5f;
+            }
         }
     }
 
@@ -204,9 +240,25 @@ private:
             const float pan = clampf (m.pan, -1.0f, 1.0f);
             const float a = (pan + 1.0f) * kPi * 0.25f;                      // equal-power pan
             sgL[(size_t) i].set (g * std::cos (a) * 1.4142f);
+            if (! gainsPrimed) { sgL[(size_t) i].snap (g * std::cos (a) * 1.4142f); sgR[(size_t) i].snap (g * std::sin (a) * 1.4142f); }
             sgR[(size_t) i].set (g * std::sin (a) * 1.4142f);
             sh.tuneRatio[(size_t) i] = semisToRatio (m.tune);
         }
+        // patch-matrix ring modulation + which modules must be rendered
+        uint8_t need = 0;
+        for (int i = 0; i < kNumEmModules; ++i)
+        {
+            const bool audible = sgL[(size_t) i].target + sgR[(size_t) i].target > 1.0e-5f
+                              || sgL[(size_t) i].cur + sgR[(size_t) i].cur > 1.0e-5f;
+            if (audible) need |= (uint8_t) (1u << i);
+            for (int j = 0; j < kNumEmModules; ++j)
+                sh.ring[(size_t) i][(size_t) j] = i < j && cur.em[(size_t) i].on ? clampf (cur.patch.ring[i][j], 0.0f, 1.0f) : 0.0f;
+        }
+        for (int i = 0; i < kNumEmModules; ++i)
+            for (int j = i + 1; j < kNumEmModules; ++j)
+                if (sh.ring[(size_t) i][(size_t) j] > 1.0e-4f && (need & (1u << j))) need |= (uint8_t) (1u << i);
+        sh.computeMask = need;
+        gainsPrimed = true;
         sh.texRatio = std::exp2 ((cur.texture.freq - 0.5f) * 6.0f) * semisToRatio (std::round (cur.texture.tune));
         sh.hybRatio = semisToRatio (cur.hybrid.tune);
     }
@@ -283,7 +335,8 @@ private:
     float texPh = 0.0f;
     Lfo texLfo;
     std::array<Smoother, kNumEmModules> sgL, sgR;
+    bool gainsPrimed = false;
     Smoother bendSm;
-    DcBlock dcL, dcR;
+    std::array<DcBlock, 16> dc;
 };
 } // namespace bby

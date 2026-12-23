@@ -41,6 +41,14 @@ struct Builder
         d.get = [ref, offset] (const SynthParams& p) { return (float) (ref (const_cast<SynthParams&> (p)) - offset); };
         v.push_back (std::move (d));
     }
+    /** Integer stored in a stepped float parameter. */
+    void i (const juce::String& id, const juce::String& name, int lo, int hi, int def, const juce::String& unit, std::function<int& (SynthParams&)> ref)
+    {
+        Def d; d.id = id; d.name = name; d.kind = Kind::Float; d.range = lin ((float) lo, (float) hi, 1.0f); d.def = (float) def; d.unit = unit;
+        d.set = [ref] (SynthParams& p, float x) { ref (p) = (int) std::lround (x); };
+        d.get = [ref] (const SynthParams& p) { return (float) ref (const_cast<SynthParams&> (p)); };
+        v.push_back (std::move (d));
+    }
     /** Full arpeggiator parameter set for one arp. */
     void arp (const juce::String& pre, const juce::String& name, std::function<ArpParams& (SynthParams&)> ref)
     {
@@ -322,6 +330,87 @@ std::vector<Def> build()
     B.c ("g_ribbon_target", "Ribbon Target", { "PITCH", "GLIDE", "FILTER", "MODULATION", "MORPH" }, 0, [] (SynthParams& p) -> int& { return p.global.ribbonTarget; });
     B.b ("g_ejch_on", "EJCH Engine On", true, [] (SynthParams& p) -> bool& { return p.global.ejchOn; });
     B.b ("g_zed_on", "ZED Engine On", true, [] (SynthParams& p) -> bool& { return p.global.zedOn; });
+
+    // ---- GLOBAL PATCH MATRIX -------------------------------------------------
+    {
+        const char* srcId[] { "em1", "em2", "em3", "em4", "em5", "em6", "tex", "hyb", "dur", "lov", "pro", "loop" };
+        const char* dstId[] { "dur", "lov", "pro", "fld", "lp", "out" };
+        const juce::String srcNm[] { "EM 1", "EM 2", "EM 3", "EM 4", "EM 5", "EM 6", "Texture", "Hybrid",
+                                     bby::ui::zedDisplayName (0), bby::ui::zedDisplayName (1), bby::ui::zedDisplayName (2), "Looper" };
+        const juce::String dstNm[] { bby::ui::zedDisplayName (0), bby::ui::zedDisplayName (1), bby::ui::zedDisplayName (2), "Field", "Looper", "Out" };
+        const PatchParams P;
+        for (int s = 0; s < kPatchSources; ++s)
+            for (int d = 0; d < kPatchDests; ++d)
+            {
+                if (! patchCellValid (s, d)) continue;
+                const int is = s, id = d;
+                B.f (juce::String ("pm_") + srcId[s] + "_" + dstId[d], "Patch " + srcNm[s] + " > " + dstNm[d], lin (0, 1), P.send[s][d], "",
+                     [is, id] (SynthParams& p) -> float& { return p.patch.send[is][id]; });
+            }
+        for (int a = 0; a < kNumEmModules; ++a)
+            for (int b = a + 1; b < kNumEmModules; ++b)
+            {
+                const int ia = a, ib = b;
+                B.f ("rm_" + juce::String (a + 1) + juce::String (b + 1), "Ring EM " + juce::String (a + 1) + " > EM " + juce::String (b + 1), lin (0, 1), 0.0f, "",
+                     [ia, ib] (SynthParams& p) -> float& { return p.patch.ring[ia][ib]; });
+            }
+        B.c ("fld_type", "Field Type", { "LOWPASS", "BANDPASS", "HIGHPASS", "COMB" }, P.fieldType, [] (SynthParams& p) -> int& { return p.patch.fieldType; });
+        B.f ("fld_freq", "Field Frequency", lin (0, 1), P.fieldFreq, "", [] (SynthParams& p) -> float& { return p.patch.fieldFreq; });
+        B.f ("fld_res", "Field Resonance", lin (0, 1), P.fieldRes, "", [] (SynthParams& p) -> float& { return p.patch.fieldRes; });
+        B.f ("fld_lvl", "Field Level", lin (0, 1), P.fieldLevel, "", [] (SynthParams& p) -> float& { return p.patch.fieldLevel; });
+    }
+
+    // ---- MPE -------------------------------------------------------------------
+    {
+        juce::StringArray dests; for (int k = 0; k < MpeDestCount; ++k) dests.add (mpeDestName (k));
+        juce::StringArray members; for (int k = 1; k <= 15; ++k) members.add (juce::String (k));
+        const MpeParams M;
+        B.b ("mpe_on", "MPE On", M.on, [] (SynthParams& p) -> bool& { return p.mpe.on; });
+        B.c ("mpe_zone", "MPE Zone", { "LOWER", "UPPER" }, M.zone, [] (SynthParams& p) -> int& { return p.mpe.zone; });
+        B.c ("mpe_members", "MPE Member Channels", members, M.members - 1, [] (SynthParams& p) -> int& { return p.mpe.members; }, 1);
+        B.f ("mpe_pbr", "MPE Pitch Bend Range", lin (0, 96, 1), M.bendRange, "st", [] (SynthParams& p) -> float& { return p.mpe.bendRange; });
+        B.f ("mpe_smooth", "MPE Smoothing", lin (0, 1), M.smoothing, "", [] (SynthParams& p) -> float& { return p.mpe.smoothing; });
+        struct DimDef { const char* id; const char* nm; MpeDim MpeParams::* dim; };
+        const DimDef dims[] { { "p", "Pressure", &MpeParams::pressure }, { "s", "Slide", &MpeParams::slide }, { "v", "Strike", &MpeParams::strike } };
+        for (const auto& dd : dims)
+        {
+            const auto dm = dd.dim; const auto def = M.*dm;
+            const juce::String pre = juce::String ("mpe_") + dd.id;
+            B.c (pre + "_dest", juce::String ("MPE ") + dd.nm + " Destination", dests, def.dest, [dm] (SynthParams& p) -> int& { return (p.mpe.*dm).dest; });
+            B.f (pre + "_amt", juce::String ("MPE ") + dd.nm + " Amount", lin (-1, 1), def.amount, "", [dm] (SynthParams& p) -> float& { return (p.mpe.*dm).amount; });
+            B.f (pre + "_curve", juce::String ("MPE ") + dd.nm + " Curve", lin (-1, 1), def.curve, "", [dm] (SynthParams& p) -> float& { return (p.mpe.*dm).curve; });
+        }
+    }
+
+    // ---- KEYBOARD SPLIT ----------------------------------------------------------
+    {
+        juce::StringArray notes; for (int n = 0; n < 128; ++n) notes.add (juce::MidiMessage::getMidiNoteName (n, true, true, 3));
+        juce::StringArray chans { "OMNI" }; for (int c = 1; c <= 16; ++c) chans.add (juce::String (c));
+        const juce::String zn[] { "EJCH", bby::ui::zedDisplayName (0), bby::ui::zedDisplayName (1), bby::ui::zedDisplayName (2) };
+        B.b ("split_on", "Split On", false, [] (SynthParams& p) -> bool& { return p.split.on; });
+        for (int k = 0; k < 4; ++k)
+        {
+            const size_t z = (size_t) k;
+            const juce::String pre = "sp" + juce::String (k + 1), nm = "Split " + zn[k];
+            B.b (pre + "_on", nm + " On", true, [z] (SynthParams& p) -> bool& { return p.split.zone[z].on; });
+            B.c (pre + "_lo", nm + " Low Key", notes, 0, [z] (SynthParams& p) -> int& { return p.split.zone[z].lo; });
+            B.c (pre + "_hi", nm + " High Key", notes, 127, [z] (SynthParams& p) -> int& { return p.split.zone[z].hi; });
+            B.c (pre + "_ch", nm + " MIDI Channel", chans, 0, [z] (SynthParams& p) -> int& { return p.split.zone[z].channel; });
+            B.i (pre + "_tr", nm + " Transpose", -24, 24, 0, "st", [z] (SynthParams& p) -> int& { return p.split.zone[z].transpose; });
+            B.c (pre + "_oct", nm + " Octave", { "-3", "-2", "-1", "0", "+1", "+2", "+3" }, 3, [z] (SynthParams& p) -> int& { return p.split.zone[z].octave; }, -3);
+            B.i (pre + "_vlo", nm + " Velocity Low", 1, 127, 1, "", [z] (SynthParams& p) -> int& { return p.split.zone[z].velLo; });
+            B.i (pre + "_vhi", nm + " Velocity High", 1, 127, 127, "", [z] (SynthParams& p) -> int& { return p.split.zone[z].velHi; });
+            B.f (pre + "_vol", nm + " Volume", lin (0, 1), 1.0f, "", [z] (SynthParams& p) -> float& { return p.split.zone[z].volume; });
+        }
+    }
+
+    // ---- LOCK (random protection) ---------------------------------------------------
+    for (int k = 0; k < kNumLockSections; ++k)
+    {
+        const size_t z = (size_t) k;
+        B.b ("lock_" + juce::String (k), juce::String ("Lock ") + juce::CharPointer_UTF8 (lockSectionName (k)), false,
+             [z] (SynthParams& p) -> bool& { return p.locks[z]; });
+    }
     return std::move (B.v);
 }
 } // namespace

@@ -51,6 +51,17 @@ public:
     enum class LoopCmd { Rec, Play, Stop, Clear };
     void looperCommand (LoopCmd);
 
+    // ---- MIDI LEARN (message thread API; the audio thread applies learned CCs) ----
+    void beginLearn (const juce::String& paramId);
+    void cancelLearn() { learnPending = -1; }
+    void forgetLearn (const juce::String& paramId);
+    bool isLearning (const juce::String& paramId) const;
+    /** "CC 21 · CH 1" for a learned parameter, empty if none. */
+    juce::String learnedText (const juce::String& paramId) const;
+    std::atomic<int> learnVersion { 0 };   // bumps whenever the map changes (GUI refresh)
+    /** CC numbers that keep their fixed meaning and can never be learned. */
+    static bool ccReserved (int cc) { return cc == 64 || (cc >= 80 && cc <= 83) || cc >= 120; }
+
 private:
     bby::params::Binder binder;
     bby::BabyagaSynth synth;
@@ -58,6 +69,12 @@ private:
     std::vector<bby::MidiEvent> events;
     std::vector<bby::OutMidiEvent> midiOut;
     bby::Randomizer randomizer;
+    std::vector<juce::RangedAudioParameter*> paramList;        // same order as params::definitions()
+    std::array<std::atomic<int>, 16 * 128> learnMap {};        // (ch-1)*128+cc → param index + 1
+    std::atomic<int> learnPending { -1 };
+    std::array<int, 16 * 128> lastCc {};
+    int indexOf (const juce::String& paramId) const;
+    void applyLearnedCc (int channel, int cc, int value);
     double lastPpq = 0.0;
     std::atomic<bool> clearPulse { false };
     void setParam (const char* id, bool on);

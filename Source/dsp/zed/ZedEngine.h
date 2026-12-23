@@ -19,6 +19,7 @@
 //
 // Original DSP written for BABYAGA — the named instruments are sonic references only.
 #pragma once
+#include "../core/Mpe.h"
 #include "../core/Oscillator.h"
 #include "../core/Filters.h"
 #include "../core/Envelope.h"
@@ -109,12 +110,14 @@ public:
             o1.resetPhase (rng.uni()); o2.resetPhase (rng.uni()); sub.resetPhase (0.0f);
             lad[0].reset(); lad[1].reset(); for (auto* f : { &svA[0], &svA[1], &svB[0], &svB[1], &hp[0], &hp[1] }) f->reset();
         }
+        mpe.start (n, sampleRate);
         env.noteOn(); menv.noteOn(); modEnv.noteOn();
     }
     void release() { env.noteOff(); menv.noteOff(); modEnv.noteOff(); }
     void steal()   { env.kill(); menv.kill(); modEnv.kill(); }
     bool isActive() const    { return env.isActive(); }
     bool isReleasing() const { return env.isReleasing(); }
+    VoiceMpe mpe;
 
     inline void render (const ZedShared& s, float& L, float& R) noexcept
     {
@@ -217,6 +220,9 @@ private:
             if (p.modEnvDest == ModAmp) mAmp *= 1.0f - std::abs (modCurve (p.modEnvAmt)) * (1.0f - mod);
             else apply (p.modEnvDest, modCurve (p.modEnvAmt) * mod);
         }
+        // per-voice MPE expression (pitch, pressure, slide, strike of this note's channel)
+        mpe.update (8);
+        mPitch += mpe.pitchNow(); mCut += mpe.cur.cut; mAmp *= mpe.cur.amp; mWave += mpe.cur.wave; mRes += mpe.cur.reso;
         wave1 = clampf (p.wave + mWave, 0.0f, 1.0f);
         wave2 = clampf (p.o2Wave + mWave, 0.0f, 1.0f);
         color = clampf (p.color + mColor, 0.0f, 1.0f);
@@ -309,14 +315,14 @@ public:
         sampleRate = sr; type = t;
         for (auto& v : pool.voices) { v.type = t; v.mp = &mp; v.master = &master; v.prepare (sr, seed++); }
         chorus.prepare (sr);
-        gain.prepare (sr, 25.0f);
+        gain.prepare (sr, 25.0f); gainPrimed = false;
         lfo[0].prepare (sr, seed * 3u + 1u); lfo[1].prepare (sr, seed * 5u + 2u);
-        for (auto* f : { &busA[0], &busA[1], &busB[0], &busB[1], &busHp[0], &busHp[1] }) f->prepare (sr);
-        busLad[0].prepare (sr); busLad[1].prepare (sr);
+        serialBus.prepare (sr); extBus.prepare (sr);
     }
     void setParams (const ZedModuleParams& p, const ZedMasterParams& m) { mp = p; master = m; }
     void noteOn (const NoteInfo& n) { if (mp.on) pool.noteOn (n); }
-    void noteOff (int n, int tag = 0) { pool.noteOff (n, tag); }
+    void noteOff (int n, int tag = 0, int expr = 0) { pool.noteOff (n, tag, expr); }
+    void setMpe (const MpeState* m) { for (auto& v : pool.voices) v.mpe.st = m; }
     void sustain (bool on) { pool.setSustain (on); }
     void allNotesOff() { pool.allNotesOff(); }
     int  activeVoices() const { return pool.activeCount(); }
@@ -326,6 +332,7 @@ public:
     void render (float* L, float* R, int n, ZedShared s, double ppq, double ppqInc, bool playing, double bpm)
     {
         pool.servicePending();
+        if (! gainPrimed) { gain.snap (mp.on ? mp.volume : 0.0f); gainPrimed = true; }
         gain.set (mp.on ? mp.volume : 0.0f);
         for (int i = 0; i < n; ++i)
         {
@@ -345,34 +352,18 @@ public:
         }
     }
 
+    /** Filter section used for routed audio (serial ZED links and patch-matrix inputs). */
+    struct BusFilter
+    {
+        Svf a[2], b[2], hp[2]; Ladder lad[2];
+        void prepare (double sr) { for (auto* f : { &a[0], &a[1], &b[0], &b[1], &hp[0], &hp[1] }) f->prepare (sr); lad[0].prepare (sr); lad[1].prepare (sr); }
+    };
     /** Serial routing input: process an upstream signal through this module's filter section, ADD to L/R. */
     void processBus (const float* inL, const float* inR, float* L, float* R, int n, float cutoffOffset)
-    {
-        const float fc = 20.0f * std::exp2 (clampf (mp.cutoff, 0.0f, 1.0f) * 9.97f + cutoffOffset);
-        const float drv = 1.0f + mp.drive * 4.0f;
-        if (type == Peak)
-        {
-            busA[0].set (fc, mp.resonance * 0.97f); busA[1].set (fc * 1.01f, mp.resonance * 0.97f);
-            busB[0].set (fc, mp.resonance * 0.5f);  busB[1].set (fc * 1.01f, mp.resonance * 0.5f);
-        }
-        else { busLad[0].set (fc, mp.resonance, drv); busLad[1].set (fc * 1.006f, mp.resonance, drv); }
-        const bool hpOn = mp.hpf > 0.001f;
-        if (hpOn) { const float h = 20.0f * std::pow (200.0f, mp.hpf); busHp[0].set (h, 0.1f); busHp[1].set (h, 0.1f); }
-        const float vol = mp.on ? mp.volume : 0.0f;
-        for (int i = 0; i < n; ++i)
-        {
-            float l = inL[i], r = inR[i];
-            if (type == Peak)
-            {
-                l = busA[0].lp (l); r = busA[1].lp (r);
-                if (mp.lpf24) { l = busB[0].lp (l); r = busB[1].lp (r); }
-                l = fastTanh (l * drv) / std::sqrt (drv); r = fastTanh (r * drv) / std::sqrt (drv);
-            }
-            else { l = busLad[0].process (l, ! mp.lpf24); r = busLad[1].process (r, ! mp.lpf24); }
-            if (hpOn) { l = busHp[0].hp (l); r = busHp[1].hp (r); }
-            L[i] += l * vol; R[i] += r * vol;
-        }
-    }
+    { runBus (serialBus, inL, inR, L, R, n, cutoffOffset, mp.on ? mp.volume : 0.0f); }
+    /** Patch-matrix input (from EJCH sources / looper): own filter state, scaled by `outGain`. */
+    void processExternal (const float* inL, const float* inR, float* L, float* R, int n, float cutoffOffset, float outGain)
+    { runBus (extBus, inL, inR, L, R, n, cutoffOffset, (mp.on ? mp.volume : 0.0f) * outGain); }
 
     void updateMeter (const float* L, const float* R, int n)
     {
@@ -390,8 +381,36 @@ private:
     Lfo pwm;
     ZedLfo lfo[2];
     Smoother gain;
-    Svf busA[2], busB[2], busHp[2];
-    Ladder busLad[2];
+    BusFilter serialBus, extBus;
+    bool gainPrimed = false;
+
+    void runBus (BusFilter& f, const float* inL, const float* inR, float* L, float* R, int n, float cutoffOffset, float vol)
+    {
+        const float fc = 20.0f * std::exp2 (clampf (mp.cutoff, 0.0f, 1.0f) * 9.97f + cutoffOffset);
+        const float drv = 1.0f + mp.drive * 4.0f;
+        if (type == Peak)
+        {
+            f.a[0].set (fc, mp.resonance * 0.97f); f.a[1].set (fc * 1.01f, mp.resonance * 0.97f);
+            f.b[0].set (fc, mp.resonance * 0.5f);  f.b[1].set (fc * 1.01f, mp.resonance * 0.5f);
+        }
+        else { f.lad[0].set (fc, mp.resonance, drv); f.lad[1].set (fc * 1.006f, mp.resonance, drv); }
+        const bool hpOn = mp.hpf > 0.001f;
+        if (hpOn) { const float h = 20.0f * std::pow (200.0f, mp.hpf); f.hp[0].set (h, 0.1f); f.hp[1].set (h, 0.1f); }
+        const float dn = 1.0f / std::sqrt (drv);
+        for (int i = 0; i < n; ++i)
+        {
+            float l = inL[i], r = inR[i];
+            if (type == Peak)
+            {
+                l = f.a[0].lp (l); r = f.a[1].lp (r);
+                if (mp.lpf24) { l = f.b[0].lp (l); r = f.b[1].lp (r); }
+                l = fastTanh (l * drv) * dn; r = fastTanh (r * drv) * dn;
+            }
+            else { l = f.lad[0].process (l, ! mp.lpf24); r = f.lad[1].process (r, ! mp.lpf24); }
+            if (hpOn) { l = f.hp[0].hp (l); r = f.hp[1].hp (r); }
+            L[i] += l * vol; R[i] += r * vol;
+        }
+    }
     float meter = 0.0f;
 };
 
@@ -416,7 +435,14 @@ public:
     void noteOn (const NoteInfo& n)  { for (auto& m : modules) m.noteOn (n); }
     void noteOff (int n)             { for (auto& m : modules) m.noteOff (n); }
     void noteOn (int module, const NoteInfo& n)   { modules[(size_t) module].noteOn (n); }
-    void noteOff (int module, int n, int tag)     { modules[(size_t) module].noteOff (n, tag); }
+    void noteOff (int module, int n, int tag, int expr = 0) { modules[(size_t) module].noteOff (n, tag, expr); }
+    void setMpe (const MpeState* m) { for (auto& md : modules) md.setMpe (m); }
+    /** Patch-matrix input into module `m`'s filter; result is added to out (post ZED master volume). */
+    void processExternal (int m, const float* inL, const float* inR, float* outL, float* outR, int n)
+    {
+        if (! cur.zed[(size_t) m].on) return;
+        modules[(size_t) m].processExternal (inL, inR, outL, outR, n, cutSm.cur, cur.zedMaster.volume);
+    }
     void sustain (bool on)           { for (auto& m : modules) m.sustain (on); }
     void allNotesOff()               { for (auto& m : modules) m.allNotesOff(); }
     void setPitchOffset (float s)    { bendSm.set (s); }
@@ -430,7 +456,9 @@ public:
     /** Bit (from*3 + to) set for links the user enabled but that were dropped to break a cycle. */
     std::atomic<int> droppedLinks { 0 };
 
-    void render (float* outL, float* outR, int n, const Transport& t, double ppq)
+    /** modL/modR (optional, 3 each): per-module outputs (after serial routing, pre morph) are ADDED there. */
+    void render (float* outL, float* outR, int n, const Transport& t, double ppq,
+                 float* const* modL = nullptr, float* const* modR = nullptr)
     {
         // three-way BLEND/MORPH, equal-power, SPREAD widens the window
         const float pos = clampf (cur.zedMaster.morph, 0.0f, 2.0f);
@@ -471,6 +499,8 @@ public:
                 }
                 if (any) modules[(size_t) m].processBus (inL, inR, bufL[m], bufR[m], len, co);
                 modules[(size_t) m].updateMeter (bufL[m], bufR[m], len);
+                if (modL != nullptr)
+                    for (int k = 0; k < len; ++k) { modL[m][start + k] += bufL[m][k] * cur.zedMaster.volume; modR[m][start + k] += bufR[m][k] * cur.zedMaster.volume; }
             }
 
             for (int k = 0; k < len; ++k)
