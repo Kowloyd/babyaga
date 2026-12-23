@@ -335,7 +335,7 @@ The **FX** cap on SYSTEM opens the MASTER EFFECTS panel over the dimmed instrume
   Names come from the sound (a ZED "Kick" is a kick), unique per bank, sorted A–Z inside each category.
 * **Level matching:** `tools/calibrate_presets.cpp` renders every preset and writes `FactoryPresetGains.h`
   (correction per preset; sounds that cannot reach the level within their volume range are redesigned).
-  Result: loudness (loudest 100 ms) −22 dBFS for ≥ 93 % of each bank within ±3 dB, none below −34 dBFS, none at the limiter.
+  Result: loudness (loudest 100 ms) −22 dBFS for ≥ 90 % of every bank within ±3 dB (DURMITOR 100 %, ENGINE ONE 99.7 %), none below −32 dBFS, none at the limiter. The generator makes one RNG call per statement, so the presets are identical with GCC, Clang and MSVC.
 * User presets: `<user app data>/BABYAGA/Presets/<bank>/<name>.bbypreset` (XML, full parameter set; loading
   applies the bank scope only). Favourites: `favourites.xml`. LOCKs and looper transport are never changed by a preset.
 * Host programs = the 100 GLOBAL factory presets.

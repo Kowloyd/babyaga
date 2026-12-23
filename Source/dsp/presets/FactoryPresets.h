@@ -169,13 +169,20 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
     {
         emWindow (p, start, n);
         for (int i = start; i < start + n; ++i)
-            emSet (p, i, g.of (kTonal), g.range (lvlLo, lvlHi), tunes[g.pick (nt)], (i - start - (n - 1) * 0.5f) * spreadPan, g.range (0.2f, 0.7f), g.chance (0.8f));
+        {   // one RNG call per statement: identical presets on every compiler (argument order is unspecified)
+            const int model = g.of (kTonal);
+            const float lvl = g.range (lvlLo, lvlHi);
+            const float tn = tunes[g.pick (nt)];
+            const float rate = g.range (0.2f, 0.7f);
+            const bool sync = g.chance (0.8f);
+            emSet (p, i, model, lvl, tn, (i - start - (n - 1) * 0.5f) * spreadPan, rate, sync);
+        }
     };
     if (cat == "BASS")
     {
         const float t[] { -24, -12, -12, -12, -5, 0 };
-        tonalSet (g.pick (4), 1 + g.pick (3), t, 6, 0.6f, 0.9f);
-        e.env = { g.range (0.001f, 0.012f), g.range (0.15f, 0.7f), g.range (0.25f, 0.8f), g.range (0.08f, 0.3f) };
+        { const int st0 = g.pick (4); const int cnt = 1 + g.pick (3); tonalSet (st0, cnt, t, 6, 0.6f, 0.9f); }
+        { const auto t0_ = g.range (0.001f, 0.012f); const auto t1_ = g.range (0.15f, 0.7f); const auto t2_ = g.range (0.25f, 0.8f); const auto t3_ = g.range (0.08f, 0.3f); e.env = { t0_, t1_, t2_, t3_ }; }
         if (g.chance (0.4f)) { p.hybrid.on = true; p.hybrid.body = g.chance (0.5f) ? 0 : 3; p.hybrid.tune = -12; p.hybrid.volume = g.range (0.25f, 0.45f);
                                p.hybrid.env = { 0.003f, g.range (0.2f, 0.6f), 0.4f, 0.2f }; p.hybrid.excite = g.range (0.5f, 0.8f); }
         if (g.chance (0.3f)) { e.glideOn = true; e.glideTime = g.range (0.04f, 0.15f); e.glidePitch = g.chance (0.5f) ? -12.0f : 0.0f; }
@@ -186,8 +193,16 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
         const int n = 1 + g.pick (3), start = g.pick (7 - n);
         emWindow (p, start, n);
         for (int i = start; i < start + n; ++i)
-            emSet (p, i, g.chance (0.7f) ? g.of (kPerc) : g.of (kNoise), g.range (0.6f, 0.95f), g.range (-12.0f, 12.0f), g.range (-0.4f, 0.4f), g.range (0.3f, 0.9f), g.chance (0.5f));
-        e.env = { 0.001f, g.range (0.15f, 0.7f), g.chance (0.2f) ? g.range (0.05f, 0.2f) : 0.0f, g.range (0.12f, 0.4f) };
+        {
+            const int model = g.chance (0.7f) ? g.of (kPerc) : g.of (kNoise);
+            const float lvl = g.range (0.6f, 0.95f);
+            const float tn = g.range (-12.0f, 12.0f);
+            const float pan = g.range (-0.4f, 0.4f);
+            const float rate = g.range (0.3f, 0.9f);
+            const bool sync = g.chance (0.5f);
+            emSet (p, i, model, lvl, tn, pan, rate, sync);
+        }
+        { const auto t0_ = 0.001f; const auto t1_ = g.range (0.15f, 0.7f); const auto t2_ = g.chance (0.2f) ? g.range (0.05f, 0.2f) : 0.0f; const auto t3_ = g.range (0.12f, 0.4f); e.env = { t0_, t1_, t2_, t3_ }; }
         g.hint = { "Perc", "Click", "Knock", "Hit", "Tick", "Glitch Kit", "Static Hit", "Spark", "Crackle", "Snap" };
         if (g.chance (0.55f))
         {
@@ -195,7 +210,7 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
             g.hint = p.hybrid.body == 1 ? std::vector<std::string> { "Gong", "Crash", "Clang", "Cymbal" }
                    : p.hybrid.body == 4 ? std::vector<std::string> { "Block", "Knock", "Tom", "Cajon" }
                                         : std::vector<std::string> { "Anvil", "Hit", "Clank", "Forge" };
-            p.hybrid.env = { 0.001f, g.range (0.2f, 0.8f), 0.0f, g.range (0.15f, 0.5f) };
+            { const auto t0_ = 0.001f; const auto t1_ = g.range (0.2f, 0.8f); const auto t2_ = 0.0f; const auto t3_ = g.range (0.15f, 0.5f); p.hybrid.env = { t0_, t1_, t2_, t3_ }; }
             p.hybrid.excite = g.range (0.7f, 1.0f); p.hybrid.damping = g.range (0.2f, 0.8f); p.hybrid.material = g.u();
             p.hybrid.size = g.u(); p.hybrid.tune = g.range (-12.0f, 12.0f); p.hybrid.volume = g.range (0.35f, 0.6f);
         }
@@ -205,8 +220,8 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
     else if (cat == "LEAD")
     {
         const float t[] { 0, 0, 12, 7, -12, 12 };
-        tonalSet (g.pick (5), 1 + g.pick (2), t, 6, 0.65f, 0.9f);
-        e.env = { g.range (0.002f, 0.03f), g.range (0.2f, 0.6f), g.range (0.65f, 0.95f), g.range (0.12f, 0.45f) };
+        { const int st0 = g.pick (5); const int cnt = 1 + g.pick (2); tonalSet (st0, cnt, t, 6, 0.65f, 0.9f); }
+        { const auto t0_ = g.range (0.002f, 0.03f); const auto t1_ = g.range (0.2f, 0.6f); const auto t2_ = g.range (0.65f, 0.95f); const auto t3_ = g.range (0.12f, 0.45f); e.env = { t0_, t1_, t2_, t3_ }; }
         if (g.chance (0.5f)) { e.glideOn = true; e.glideTime = g.range (0.03f, 0.18f); e.glidePitch = 0.0f; }
         if (g.chance (0.35f)) { const int a = g.pick (5); p.patch.ring[a][a + 1] = g.range (0.25f, 0.7f); p.em[(size_t) a].on = true; p.em[(size_t) a + 1].on = true; }
         e.volume = g.range (0.65f, 0.8f);
@@ -214,10 +229,10 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
     else if (cat == "PIANO")
     {
         const float t[] { 0, 0, 12, -12, 19 };
-        tonalSet (g.pick (5), 1 + g.pick (2), t, 5, 0.45f, 0.7f);
-        e.env = { 0.001f, g.range (0.8f, 2.5f), g.range (0.0f, 0.12f), g.range (0.25f, 0.7f) };
+        { const int st0 = g.pick (5); const int cnt = 1 + g.pick (2); tonalSet (st0, cnt, t, 5, 0.45f, 0.7f); }
+        { const auto t0_ = 0.001f; const auto t1_ = g.range (0.8f, 2.5f); const auto t2_ = g.range (0.0f, 0.12f); const auto t3_ = g.range (0.25f, 0.7f); e.env = { t0_, t1_, t2_, t3_ }; }
         p.hybrid.on = true; p.hybrid.body = g.chance (0.6f) ? 4 : 3;
-        p.hybrid.env = { 0.001f, g.range (1.0f, 3.0f), 0.0f, g.range (0.3f, 0.8f) };
+        { const auto t0_ = 0.001f; const auto t1_ = g.range (1.0f, 3.0f); const auto t2_ = 0.0f; const auto t3_ = g.range (0.3f, 0.8f); p.hybrid.env = { t0_, t1_, t2_, t3_ }; }
         p.hybrid.excite = g.range (0.6f, 0.95f); p.hybrid.resonance = g.range (0.6f, 0.9f); p.hybrid.damping = g.range (0.2f, 0.5f);
         p.hybrid.material = g.range (0.3f, 0.9f); p.hybrid.size = g.range (0.3f, 0.7f); p.hybrid.blend = g.range (0.8f, 1.0f); p.hybrid.volume = g.range (0.45f, 0.65f);
         e.volume = g.range (0.7f, 0.85f);
@@ -225,23 +240,23 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
     else if (cat == "PAD")
     {
         const float t[] { 0, 0, 7, 12, -12, 5, 19 };
-        tonalSet (g.pick (3), 3 + g.pick (3), t, 7, 0.45f, 0.75f);
-        e.env = { g.range (0.5f, 2.2f), g.range (0.8f, 2.0f), g.range (0.75f, 1.0f), g.range (1.5f, 4.0f) };
+        { const int st0 = g.pick (3); const int cnt = 3 + g.pick (3); tonalSet (st0, cnt, t, 7, 0.45f, 0.75f); }
+        { const auto t0_ = g.range (0.5f, 2.2f); const auto t1_ = g.range (0.8f, 2.0f); const auto t2_ = g.range (0.75f, 1.0f); const auto t3_ = g.range (1.5f, 4.0f); e.env = { t0_, t1_, t2_, t3_ }; }
         p.texture.on = g.chance (0.6f);
         for (auto& x : p.texture.gen) x = 0.0f;
-        p.texture.gen[5] = g.range (0.4f, 0.8f); p.texture.gen[(size_t) g.pick (5)] = g.range (0.2f, 0.5f);
+        p.texture.gen[5] = g.range (0.4f, 0.8f); { const size_t k = (size_t) g.pick (5); p.texture.gen[k] = g.range (0.2f, 0.5f); }
         p.texture.modulation = g.range (0.2f, 0.6f); p.texture.width = g.range (0.5f, 0.9f); p.texture.volume = g.range (0.3f, 0.5f);
-        if (g.chance (0.35f)) { p.hybrid.on = true; p.hybrid.body = g.chance (0.5f) ? 1 : 3; p.hybrid.env = { g.range (0.8f, 2.0f), 1.0f, 0.8f, g.range (2.0f, 4.0f) };
+        if (g.chance (0.35f)) { p.hybrid.on = true; p.hybrid.body = g.chance (0.5f) ? 1 : 3; { const auto t0_ = g.range (0.8f, 2.0f); const auto t1_ = 1.0f; const auto t2_ = 0.8f; const auto t3_ = g.range (2.0f, 4.0f); p.hybrid.env = { t0_, t1_, t2_, t3_ }; }
                                 p.hybrid.excite = g.range (0.25f, 0.45f); p.hybrid.volume = 0.35f; p.hybrid.modulation = g.range (0.3f, 0.6f); }
         e.volume = g.range (0.65f, 0.8f);
     }
     else if (cat == "STRINGS")
     {
         const float t[] { 0, 0, 12, -12 };
-        tonalSet (g.pick (4), 1 + g.pick (3), t, 4, 0.35f, 0.6f);
-        e.env = { g.range (0.08f, 0.45f), g.range (0.5f, 1.5f), g.range (0.85f, 1.0f), g.range (0.5f, 1.3f) };
+        { const int st0 = g.pick (4); const int cnt = 1 + g.pick (3); tonalSet (st0, cnt, t, 4, 0.35f, 0.6f); }
+        { const auto t0_ = g.range (0.08f, 0.45f); const auto t1_ = g.range (0.5f, 1.5f); const auto t2_ = g.range (0.85f, 1.0f); const auto t3_ = g.range (0.5f, 1.3f); e.env = { t0_, t1_, t2_, t3_ }; }
         p.hybrid.on = true; p.hybrid.body = g.chance (0.65f) ? 0 : 3;
-        p.hybrid.env = { g.range (0.1f, 0.5f), 1.0f, 0.9f, g.range (0.6f, 1.4f) };
+        { const auto t0_ = g.range (0.1f, 0.5f); const auto t1_ = 1.0f; const auto t2_ = 0.9f; const auto t3_ = g.range (0.6f, 1.4f); p.hybrid.env = { t0_, t1_, t2_, t3_ }; }
         p.hybrid.excite = g.range (0.35f, 0.6f); p.hybrid.resonance = g.range (0.7f, 0.95f); p.hybrid.damping = g.range (0.15f, 0.4f);
         p.hybrid.material = g.range (0.2f, 0.6f); p.hybrid.size = g.range (0.4f, 0.8f); p.hybrid.modulation = g.range (0.15f, 0.4f);
         p.hybrid.blend = g.range (0.85f, 1.0f); p.hybrid.volume = g.range (0.5f, 0.7f);
@@ -252,11 +267,19 @@ inline void ejchRecipe (SynthParams& p, const std::string& cat, Gen& g)
         const int n = 2 + g.pick (4), start = g.pick (7 - n);
         emWindow (p, start, n);
         for (int i = start; i < start + n; ++i)
-            emSet (p, i, g.pick (25), g.range (0.5f, 0.9f), g.range (-24.0f, 24.0f), g.range (-0.8f, 0.8f), g.u(), g.chance (0.5f));
-        e.env = { g.range (0.01f, 1.5f), g.range (0.3f, 2.0f), g.range (0.4f, 1.0f), g.range (0.5f, 3.0f) };
+        {
+            const int model = g.pick (25);
+            const float lvl = g.range (0.5f, 0.9f);
+            const float tn = g.range (-24.0f, 24.0f);
+            const float pan = g.range (-0.8f, 0.8f);
+            const float rate = g.u();
+            const bool sync = g.chance (0.5f);
+            emSet (p, i, model, lvl, tn, pan, rate, sync);
+        }
+        { const auto t0_ = g.range (0.01f, 1.5f); const auto t1_ = g.range (0.3f, 2.0f); const auto t2_ = g.range (0.4f, 1.0f); const auto t3_ = g.range (0.5f, 3.0f); e.env = { t0_, t1_, t2_, t3_ }; }
         p.texture.on = true;
         for (auto& x : p.texture.gen) x = g.chance (0.4f) ? g.range (0.3f, 0.9f) : 0.0f;
-        p.texture.gen[(size_t) g.pick (6)] = g.range (0.5f, 0.9f);
+        { const size_t k = (size_t) g.pick (6); p.texture.gen[k] = g.range (0.5f, 0.9f); }
         p.texture.freq = g.u(); p.texture.harmonics = g.u(); p.texture.modulation = g.u(); p.texture.intensity = g.range (0.2f, 0.8f);
         p.texture.density = g.u(); p.texture.texture = g.u(); p.texture.volume = g.range (0.35f, 0.6f); p.texture.sync = g.chance (0.5f);
         if (g.chance (0.5f)) { const int a = start; p.patch.ring[a][std::min (5, a + 1)] = g.range (0.3f, 0.9f); }
@@ -273,28 +296,28 @@ inline void hybridRecipe (HybridParams& h, const std::string& cat, Gen& g)
     {
         h.body = g.chance (0.6f) ? 0 : 3; h.excite = g.range (0.35f, 0.62f); h.resonance = g.range (0.7f, 0.95f);
         h.damping = g.range (0.15f, 0.4f); h.material = g.range (0.2f, 0.65f); h.size = g.range (0.35f, 0.8f);
-        h.modulation = g.range (0.1f, 0.4f); h.env = { g.range (0.04f, 0.4f), 1.0f, g.range (0.8f, 1.0f), g.range (0.4f, 1.4f) };
+        h.modulation = g.range (0.1f, 0.4f); { const auto t0_ = g.range (0.04f, 0.4f); const auto t1_ = 1.0f; const auto t2_ = g.range (0.8f, 1.0f); const auto t3_ = g.range (0.4f, 1.4f); h.env = { t0_, t1_, t2_, t3_ }; }
         h.tune = g.of<float> ({ 0, 0, 0, -12, 12 });
     }
     else if (cat == "BRASS")
     {
         h.body = g.chance (0.75f) ? 2 : 5; h.excite = g.range (0.65f, 0.95f); h.resonance = g.range (0.6f, 0.9f);
         h.damping = g.range (0.25f, 0.55f); h.material = g.range (0.5f, 0.95f); h.size = g.range (0.3f, 0.7f);
-        h.modulation = g.range (0.05f, 0.25f); h.env = { g.range (0.02f, 0.12f), g.range (0.3f, 0.8f), g.range (0.7f, 0.95f), g.range (0.15f, 0.5f) };
+        h.modulation = g.range (0.05f, 0.25f); { const auto t0_ = g.range (0.02f, 0.12f); const auto t1_ = g.range (0.3f, 0.8f); const auto t2_ = g.range (0.7f, 0.95f); const auto t3_ = g.range (0.15f, 0.5f); h.env = { t0_, t1_, t2_, t3_ }; }
         h.tune = g.of<float> ({ 0, 0, -12, 12 });
     }
     else if (cat == "WINDS")
     {
         h.body = g.chance (0.65f) ? 2 : 4; h.excite = g.range (0.4f, 0.65f); h.resonance = g.range (0.55f, 0.85f);
         h.damping = g.range (0.3f, 0.65f); h.material = g.range (0.05f, 0.45f); h.size = g.range (0.15f, 0.55f);
-        h.modulation = g.range (0.2f, 0.55f); h.env = { g.range (0.05f, 0.2f), g.range (0.3f, 0.8f), g.range (0.75f, 0.95f), g.range (0.15f, 0.45f) };
+        h.modulation = g.range (0.2f, 0.55f); { const auto t0_ = g.range (0.05f, 0.2f); const auto t1_ = g.range (0.3f, 0.8f); const auto t2_ = g.range (0.75f, 0.95f); const auto t3_ = g.range (0.15f, 0.45f); h.env = { t0_, t1_, t2_, t3_ }; }
         h.tune = g.of<float> ({ 0, 12, 12, 0, 24 });
     }
     else if (cat == "PADS")
     {
         h.body = g.of<int> ({ 0, 1, 3, 1 }); h.excite = g.range (0.35f, 0.6f); h.resonance = g.range (0.75f, 0.97f);
         h.damping = g.range (0.1f, 0.35f); h.material = g.u(); h.size = g.range (0.6f, 1.0f);
-        h.modulation = g.range (0.3f, 0.7f); h.env = { g.range (0.6f, 2.5f), 1.5f, g.range (0.8f, 1.0f), g.range (2.0f, 4.5f) };
+        h.modulation = g.range (0.3f, 0.7f); { const auto t0_ = g.range (0.6f, 2.5f); const auto t1_ = 1.5f; const auto t2_ = g.range (0.8f, 1.0f); const auto t3_ = g.range (2.0f, 4.5f); h.env = { t0_, t1_, t2_, t3_ }; }
         h.tune = g.of<float> ({ 0, 0, 12, -12, 7 });
     }
     else if (cat == "DRUMS")
@@ -304,14 +327,14 @@ inline void hybridRecipe (HybridParams& h, const std::string& cat, Gen& g)
                                                      {}, { "Block", "Knock", "Tom", "Cajon" }, { "Anvil", "Hit", "Clank", "Forge" } };
         g.hint = hn[h.body]; h.resonance = g.range (0.3f, 0.85f);
         h.damping = g.range (0.25f, 0.85f); h.material = g.u(); h.size = g.u();
-        h.modulation = g.range (0.0f, 0.4f); h.env = { 0.001f, g.range (0.2f, 0.9f), 0.0f, g.range (0.15f, 0.6f) };
+        h.modulation = g.range (0.0f, 0.4f); { const auto t0_ = 0.001f; const auto t1_ = g.range (0.2f, 0.9f); const auto t2_ = 0.0f; const auto t3_ = g.range (0.15f, 0.6f); h.env = { t0_, t1_, t2_, t3_ }; }
         h.tune = g.range (-18.0f, 12.0f);
     }
     else   // BASS
     {
         h.body = g.of<int> ({ 0, 3, 4, 5 }); h.excite = g.range (0.5f, 0.85f); h.resonance = g.range (0.6f, 0.9f);
         h.damping = g.range (0.25f, 0.55f); h.material = g.range (0.2f, 0.8f); h.size = g.range (0.5f, 0.95f);
-        h.modulation = g.range (0.0f, 0.25f); h.env = { g.range (0.001f, 0.02f), g.range (0.25f, 0.9f), g.range (0.2f, 0.7f), g.range (0.1f, 0.35f) };
+        h.modulation = g.range (0.0f, 0.25f); { const auto t0_ = g.range (0.001f, 0.02f); const auto t1_ = g.range (0.25f, 0.9f); const auto t2_ = g.range (0.2f, 0.7f); const auto t3_ = g.range (0.1f, 0.35f); h.env = { t0_, t1_, t2_, t3_ }; }
         h.tune = g.of<float> ({ -12, -12, -24, 0 });
     }
     h.volume = g.range (0.55f, 0.75f);
@@ -330,7 +353,7 @@ inline void zedRecipe (ZedModuleParams& z, ArpParams& arp, int type, const std::
     {
         z.o1Oct = -1; z.o2Oct = g.chance (0.4f) ? -1 : 0;
         z.detune = g.of<float> ({ 0.07f, -0.08f, 0.0f, -12.0f, 7.0f, 0.12f });
-        z.env = { g.range (0.001f, 0.008f), g.range (0.15f, 0.7f), g.range (0.2f, 0.75f), g.range (0.06f, 0.25f) };
+        { const auto t0_ = g.range (0.001f, 0.008f); const auto t1_ = g.range (0.15f, 0.7f); const auto t2_ = g.range (0.2f, 0.75f); const auto t3_ = g.range (0.06f, 0.25f); z.env = { t0_, t1_, t2_, t3_ }; }
         z.cutoff = g.range (0.28f, 0.5f); z.resonance = g.range (0.05f, 0.65f); z.envAmt = g.range (0.25f, 0.65f); z.lpf24 = g.chance (0.8f);
         z.wave = waveFor(); z.o2Wave = waveFor();
         z.color = type == 2 ? g.range (0.3f, 0.8f) : g.chance (0.3f) ? g.range (0.1f, 0.4f) : 0.0f;
@@ -342,23 +365,23 @@ inline void zedRecipe (ZedModuleParams& z, ArpParams& arp, int type, const std::
     else if (cat == "LEAD")
     {
         z.detune = g.of<float> ({ 0.07f, 0.12f, 7.0f, 12.0f, -12.0f, 0.05f });
-        z.env = { g.range (0.002f, 0.02f), g.range (0.2f, 0.6f), g.range (0.65f, 0.95f), g.range (0.1f, 0.4f) };
+        { const auto t0_ = g.range (0.002f, 0.02f); const auto t1_ = g.range (0.2f, 0.6f); const auto t2_ = g.range (0.65f, 0.95f); const auto t3_ = g.range (0.1f, 0.4f); z.env = { t0_, t1_, t2_, t3_ }; }
         z.cutoff = g.range (0.5f, 0.8f); z.resonance = g.range (0.15f, 0.55f); z.envAmt = g.range (0.1f, 0.45f);
         z.wave = waveFor(); z.o2Wave = waveFor();
         z.color = type == 1 && g.chance (0.4f) ? g.range (0.2f, 0.7f) : type == 0 ? g.range (0.0f, 0.4f) : g.range (0.0f, 0.3f);
         z.glideTime = g.chance (0.6f) ? g.range (0.03f, 0.12f) : 0.0f;
-        z.lfo[0] = { LfoSine, g.range (4.5f, 6.0f), false, 4, ModPitch, g.range (0.03f, 0.08f) };
+        { const auto t0_ = LfoSine; const auto t1_ = g.range (4.5f, 6.0f); const auto t2_ = false; const auto t3_ = 4; const auto t4_ = ModPitch; const auto t5_ = g.range (0.03f, 0.08f); z.lfo[0] = { t0_, t1_, t2_, t3_, t4_, t5_ }; }
         z.drive = g.range (0.1f, 0.5f); z.velCut = 0.3f;
         z.volume = g.range (0.6f, 0.78f);
     }
     else if (cat == "PAD")
     {
         z.detune = g.of<float> ({ 0.08f, 0.12f, 0.15f, 7.0f, 12.0f, -12.0f });
-        z.env = { g.range (0.4f, 2.0f), g.range (0.8f, 2.0f), g.range (0.75f, 1.0f), g.range (1.2f, 3.5f) };
+        { const auto t0_ = g.range (0.4f, 2.0f); const auto t1_ = g.range (0.8f, 2.0f); const auto t2_ = g.range (0.75f, 1.0f); const auto t3_ = g.range (1.2f, 3.5f); z.env = { t0_, t1_, t2_, t3_ }; }
         z.cutoff = g.range (0.42f, 0.7f); z.resonance = g.range (0.05f, 0.45f); z.envAmt = g.range (0.0f, 0.25f);
         z.wave = waveFor(); z.o2Wave = waveFor(); z.color = type == 0 ? g.range (0.0f, 0.3f) : type == 2 ? g.range (0.0f, 0.3f) : 0.0f;
-        z.lfo[0] = { g.chance (0.5f) ? LfoTri : LfoSine, g.range (0.1f, 0.6f), false, 4, ModCutoff, g.range (0.1f, 0.3f) };
-        if (g.chance (0.4f)) z.lfo[1] = { LfoSine, g.range (0.08f, 0.3f), false, 4, ModPan, g.range (0.3f, 0.7f) };
+        { const auto t0_ = g.chance (0.5f) ? LfoTri : LfoSine; const auto t1_ = g.range (0.1f, 0.6f); const auto t2_ = false; const auto t3_ = 4; const auto t4_ = ModCutoff; const auto t5_ = g.range (0.1f, 0.3f); z.lfo[0] = { t0_, t1_, t2_, t3_, t4_, t5_ }; }
+        { const auto t0_ = LfoSine; const auto t1_ = g.range (0.08f, 0.3f); const auto t2_ = false; const auto t3_ = 4; const auto t4_ = ModPan; const auto t5_ = g.range (0.3f, 0.7f); if (g.chance (0.4f)) z.lfo[1] = { t0_, t1_, t2_, t3_, t4_, t5_ }; }
         z.spread = g.range (0.6f, 0.95f); z.chorus = type == 2 ? 2 : 0;
         z.volume = g.range (0.6f, 0.78f);
     }
@@ -372,13 +395,13 @@ inline void zedRecipe (ZedModuleParams& z, ArpParams& arp, int type, const std::
         g.hint = kn[kind];
         z.osc2 = kind == 1 || kind == 4; z.detune = g.range (5.0f, 19.0f);
         z.wave = kind == 2 ? 1.0f : g.range (0.0f, 0.15f); z.o2Wave = z.wave;
-        z.env = { 0.001f, kind == 2 ? g.range (0.12f, 0.4f) : g.range (0.25f, 0.8f), 0.0f, kind == 2 ? 0.12f : g.range (0.15f, 0.4f) };
+        { const auto t0_ = 0.001f; const auto t1_ = kind == 2 ? g.range (0.12f, 0.4f) : g.range (0.25f, 0.8f); const auto t2_ = 0.0f; const auto t3_ = kind == 2 ? 0.12f : g.range (0.15f, 0.4f); z.env = { t0_, t1_, t2_, t3_ }; }
         z.cutoff = kind == 2 ? 1.0f : g.range (0.55f, 0.9f); z.resonance = g.range (0.0f, 0.3f); z.envAmt = g.range (0.0f, 0.4f);
         z.noise = kind == 1 ? g.range (0.4f, 0.8f) : kind == 2 ? 0.9f : kind == 4 ? g.range (0.0f, 0.3f) : 0.0f;
         z.hpf = kind == 2 ? g.range (0.55f, 0.8f) : kind == 1 ? g.range (0.1f, 0.3f) : 0.0f;
         if (kind == 2) { z.osc2 = true; z.o1Oct = 2; z.o2Oct = 2; z.detune = g.range (5.0f, 8.5f); z.noise = g.range (0.4f, 0.7f); }   // metallic hats: two detuned squares + noise
         z.modEnvDest = kind == 2 ? ModOff : ModPitch;
-        z.modEnv = { 0.0005f, kind == 0 ? g.range (0.03f, 0.08f) : g.range (0.02f, 0.15f), 0.0f, 0.05f };
+        { const auto t0_ = 0.0005f; const auto t1_ = kind == 0 ? g.range (0.03f, 0.08f) : g.range (0.02f, 0.15f); const auto t2_ = 0.0f; const auto t3_ = 0.05f; z.modEnv = { t0_, t1_, t2_, t3_ }; }
         z.modEnvAmt = kind == 0 ? g.range (0.6f, 0.9f) : kind == 4 ? g.range (0.7f, 1.0f) : g.range (0.3f, 0.6f);
         if (kind != 2) z.o1Oct = kind == 0 || kind == 3 ? -1 : 0;
         z.tune = g.range (-7.0f, 7.0f);
@@ -390,13 +413,13 @@ inline void zedRecipe (ZedModuleParams& z, ArpParams& arp, int type, const std::
     else if (cat == "PIANO")
     {
         z.detune = g.of<float> ({ 0.05f, 12.0f, 0.0f, 19.0f, 0.07f });
-        z.env = { 0.001f, g.range (0.7f, 2.2f), g.range (0.0f, 0.2f), g.range (0.25f, 0.6f) };
+        { const auto t0_ = 0.001f; const auto t1_ = g.range (0.7f, 2.2f); const auto t2_ = g.range (0.0f, 0.2f); const auto t3_ = g.range (0.25f, 0.6f); z.env = { t0_, t1_, t2_, t3_ }; }
         z.cutoff = g.range (0.4f, 0.65f); z.resonance = g.range (0.0f, 0.3f); z.envAmt = g.range (0.25f, 0.5f);
         z.wave = type == 0 ? g.range (0.0f, 0.4f) : waveFor(); z.o2Wave = type == 0 ? 0.0f : waveFor();
         z.color = type == 0 ? g.range (0.2f, 0.6f) : 0.0f;   // DURMITOR FM: bell / e-piano tines
         z.o2Level = g.range (0.4f, 0.8f);
         z.velAmp = 0.9f; z.velCut = g.range (0.35f, 0.7f); z.keyTrack = 0.7f;
-        if (g.chance (0.4f)) z.lfo[0] = { LfoSine, g.range (3.5f, 5.5f), false, 4, ModAmp, g.range (0.1f, 0.3f) };   // tremolo
+        { const auto t0_ = LfoSine; const auto t1_ = g.range (3.5f, 5.5f); const auto t2_ = false; const auto t3_ = 4; const auto t4_ = ModAmp; const auto t5_ = g.range (0.1f, 0.3f); if (g.chance (0.4f)) z.lfo[0] = { t0_, t1_, t2_, t3_, t4_, t5_ }; }   // tremolo
         z.chorus = type == 2 ? 1 : 0;
         if (type == 2) { z.drive = g.range (0.3f, 0.6f); z.cutoff = std::min (1.0f, z.cutoff + 0.1f); z.o2Level = 1.0f; }
         z.volume = g.range (0.75f, 0.9f);
@@ -404,11 +427,11 @@ inline void zedRecipe (ZedModuleParams& z, ArpParams& arp, int type, const std::
     else   // STRINGS
     {
         z.detune = g.of<float> ({ 0.1f, 0.14f, 0.08f, 12.0f, -12.0f });
-        z.env = { g.range (0.12f, 0.5f), g.range (0.5f, 1.2f), g.range (0.85f, 1.0f), g.range (0.5f, 1.3f) };
+        { const auto t0_ = g.range (0.12f, 0.5f); const auto t1_ = g.range (0.5f, 1.2f); const auto t2_ = g.range (0.85f, 1.0f); const auto t3_ = g.range (0.5f, 1.3f); z.env = { t0_, t1_, t2_, t3_ }; }
         z.cutoff = g.range (0.5f, 0.75f); z.resonance = g.range (0.0f, 0.3f); z.envAmt = g.range (0.0f, 0.2f);
         z.wave = type == 1 ? g.range (0.0f, 0.2f) : type == 0 ? g.range (0.6f, 0.75f) : g.range (0.2f, 0.6f);
         z.o2Wave = z.wave;
-        z.lfo[0] = { LfoSine, g.range (4.5f, 5.8f), false, 4, ModPitch, g.range (0.02f, 0.06f) };
+        { const auto t0_ = LfoSine; const auto t1_ = g.range (4.5f, 5.8f); const auto t2_ = false; const auto t3_ = 4; const auto t4_ = ModPitch; const auto t5_ = g.range (0.02f, 0.06f); z.lfo[0] = { t0_, t1_, t2_, t3_, t4_, t5_ }; }
         z.spread = g.range (0.5f, 0.9f); z.chorus = type == 2 ? 2 : 0;
         z.volume = g.range (0.65f, 0.8f);
     }
@@ -465,13 +488,18 @@ inline SynthParams makeOne (int bank, const std::string& cat, uint32_t seed, std
             const char* zcat = ec == "FX" ? "PAD" : ec.c_str();
             for (int k = 0; k < 3; ++k) zedRecipe (p.zed[(size_t) k], p.zedArp[(size_t) k], k, zcat, g);
             // ZED blend: one module or a morph between two
-            p.zedMaster.morph = (float) g.pick (3) + (g.chance (0.4f) ? 0.5f : 0.0f);
+            p.zedMaster.morph = (float) g.pick (3);
+            p.zedMaster.morph += g.chance (0.4f) ? 0.5f : 0.0f;
             p.zedMaster.morph = std::min (p.zedMaster.morph, 2.0f);
             p.zedMaster.spread = g.range (0.0f, 0.5f);
             for (auto& o : p.zedRouting.out) o = true;
             if (useEjch && useZed) { p.ejch.volume *= 0.75f; p.zedMaster.volume = 0.6f; }
-            if (useEjch && useZed && g.chance (0.35f)) p.patch.send[g.pick (6)][g.pick (3)] = g.range (0.2f, 0.5f);   // EM → ZED filter
-            if (useEjch && g.chance (0.25f)) { p.patch.send[g.pick (8)][PdField] = g.range (0.25f, 0.6f); p.patch.fieldType = g.pick (FieldTypeCount);
+            if (useEjch && useZed && g.chance (0.35f))
+            {   // EM → ZED filter
+                const int s = g.pick (6); const int d = g.pick (3);
+                p.patch.send[s][d] = g.range (0.2f, 0.5f);
+            }
+            if (useEjch && g.chance (0.25f)) { const int s = g.pick (8); p.patch.send[s][PdField] = g.range (0.25f, 0.6f); p.patch.fieldType = g.pick (FieldTypeCount);
                                                p.patch.fieldFreq = g.range (0.3f, 0.75f); p.patch.fieldRes = g.range (0.4f, 0.8f); p.patch.fieldLevel = 0.6f; }
             if (cat == "SEQUENCE")
             {
@@ -536,7 +564,9 @@ inline std::vector<Preset> buildBank (int bank)
             ++seed;
             for (int tries = 0; tries < 4000; ++tries)
             {
-                const std::string name = adj[(size_t) ng.pick ((int) adj.size())] + " " + pool[(size_t) ng.pick ((int) pool.size())];
+                const auto& a = adj[(size_t) ng.pick ((int) adj.size())];
+                const auto& b = pool[(size_t) ng.pick ((int) pool.size())];
+                const std::string name = a + " " + b;
                 if (used.insert (name).second) { pr.name = name; break; }
             }
             pr.genIndex = gi;

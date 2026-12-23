@@ -438,10 +438,10 @@ public:
     void noteOff (int module, int n, int tag, int expr = 0) { modules[(size_t) module].noteOff (n, tag, expr); }
     void setMpe (const MpeState* m) { for (auto& md : modules) md.setMpe (m); }
     /** Patch-matrix input into module `m`'s filter; result is added to out (post ZED master volume). */
-    void processExternal (int m, const float* inL, const float* inR, float* outL, float* outR, int n)
+    void processExternal (int m, const float* extL, const float* extR, float* outL, float* outR, int n)
     {
         if (! cur.zed[(size_t) m].on) return;
-        modules[(size_t) m].processExternal (inL, inR, outL, outR, n, cutSm.cur, cur.zedMaster.volume);
+        modules[(size_t) m].processExternal (extL, extR, outL, outR, n, cutSm.cur, cur.zedMaster.volume);
     }
     void sustain (bool on)           { for (auto& m : modules) m.sustain (on); }
     void allNotesOff()               { for (auto& m : modules) m.allNotesOff(); }
