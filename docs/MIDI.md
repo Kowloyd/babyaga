@@ -26,7 +26,14 @@
 Proposal for Logic Pro (Phase 5): an extra **AU MIDI-FX build target** of the same codebase ("BABYAGA ARP/OSC MIDI"),
 placed in the MIDI-FX slot. It produces the arpeggiator / self-oscillator note stream that Logic will then route.
 
-## Planned (Phase 5)
+## MPE, aftertouch, split, learn (v0.9)
 
-MPE (per-voice pitch, pressure, timbre; lower/upper zones), polyphonic aftertouch, MIDI Learn (including the ribbon),
-split zones and arpeggiator MIDI output.
+* MPE: LOWER (master 1) / UPPER (master 16) zone, 1–15 member channels, per-note bend range 0–96 st (default 48).
+  Per-note pitch bend, channel pressure and CC 74 slide on member channels act on that note's voice only;
+  the master channel's bend is global.
+* Polyphonic aftertouch is read in every mode (also without MPE) and feeds the PRESSURE dimension of its key.
+* Channel pressure / CC 74 without MPE act on all voices (global slot).
+* Split: up to four zones (EJCH, DURMITOR, LOVĆEN, PROKLETIJE) with range, channel (OMNI or 1–16), transpose,
+  octave, velocity window and volume; overlapping zones layer.
+* MIDI Learn: right-click a knob / slider / the ribbon. Reserved CCs: 64 sustain, 80–83 looper, 120–127 channel mode.
+  With MPE on, CC 74 is the slide dimension — avoid learning it.

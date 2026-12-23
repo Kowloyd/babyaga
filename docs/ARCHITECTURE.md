@@ -117,12 +117,16 @@ Every model is synthesised in real time, tracks the played pitch × module TUNE,
 | EJCH arpeggiator + 3 ZED arpeggiators (Juno-60 style, DAW-locked, swing, hold/latch, link, MIDI out) | ✅ DSP implemented + tested · ✅ GUI: ARP flip page (v0.5) |
 | Matrix Looper (EJCH sources, DAW-locked, feedback, resolution, MIDI CC 80–83) | ✅ DSP + tests + GUI LOOP page (v0.6) |
 | Master FX: delay, reverb, distortion, saturation; EJCH + ZED sends; SEND/INSERT; 5 presets each | ✅ DSP + tests + FX panel (v0.8) |
-| Patch Matrix, MPE editor, Split, MIDI Learn, LOCK | ⏳ Phase 5 |
+| Global Patch Matrix (12 sources × 11 destinations, FIELD resonator, ring mod, cycle-safe) | ✅ DSP + tests + PATCH window (v0.9) |
+| MPE (per-voice pitch / pressure / slide / strike, zones, curves), poly aftertouch | ✅ DSP + tests + MPE window (v0.9) |
+| Keyboard split (4 zones: range, channel, transpose, octave, velocity, volume, layering) | ✅ DSP + tests + SPLIT window (v0.9) |
+| MIDI Learn (any knob / slider / ribbon, saved with the session) | ✅ right-click menu (v0.9) |
+| LOCK (19 sections) honoured by every RANDOM | ✅ + tests + LOCK window (v0.9) |
 | ZED EDIT pages + serial/parallel routing (cycle-safe, visual) | ✅ DSP + tests + GUI EDIT/ROUTE pages (v0.7) |
-| Preset browser + factory/user banks | ⏳ Phase 5 (DAW session recall already works through plugin state) |
+| 1200 factory presets (6 banks), user banks, browser, favourites, module selectors | ✅ + render tests + PRESET window (v0.9) |
 
-No control appears in the GUI before its DSP exists. That is why FX, PATCH, MPE, SPLIT, EDIT, arpeggiators and the
-looper are not shown yet.
+No control appears in the GUI before its DSP exists. Since v0.9 every section of the specification is in place
+(macOS builds are paused in CI by request; the code base is unchanged for macOS).
 
 ## 7. GUI layout — Eurorack case (v0.3)
 
@@ -274,3 +278,64 @@ The **FX** cap on SYSTEM opens the MASTER EFFECTS panel over the dimmed instrume
 * **Defects found and fixed while testing:**
   1. The delay's time smoother started from its default value, so the first echo arrived about 100 samples early.
   2. The fractional read was off by one sample.
+
+## 12. Global Patch Matrix (v0.9)
+
+`Source/dsp/PatchMatrix.h`, `PatchParams` in `SynthParams.h`, PATCH window (`Source/gui/Windows.cpp`).
+
+* **Sources (rows):** EM 1–6, TEXTURE, HYBRID (EJCH now renders every source into its own stereo bus),
+  DURMITOR / LOVĆEN / PROKLETIJE (per-module outputs after the ZED serial routing), LOOPER playback.
+* **Destinations (columns):** RING MOD into EM 2–6 (per voice, only from a lower-numbered module → feed-forward),
+  ZED module inputs (through that module's own filter section, separate filter state), FIELD resonator
+  (LP / BP / HP state-variable or tuned comb, output joins the EJCH bus so EJCH FX sends apply), LOOPER input,
+  OUTPUT.
+* ZED→ZED cells are the existing serial links (`zr_*`, topological order, backward links dropped and shown red);
+  ZED→OUT is `zr_out*`; EJCH→LOOPER is the looper source selector.
+* **Feedback protection by construction:** everything routed *into* a destination is processed there and goes
+  to the output only — it is never re-sent into the matrix, so no audio loop can be closed. Destination inputs
+  are soft-limited (unity below 0.7, smooth ceiling 1.5); gains are ramped per block (click-free).
+* Stress test: every cell, ring and link at 1.0, comb FIELD at max resonance, looper feedback 1.0 → peak 0.72.
+
+## 13. MPE, polyphonic aftertouch and the keyboard split (v0.9)
+
+* `Source/dsp/core/Mpe.h`: one `MpeState` (per-channel bend, pressure, slide; poly aftertouch per key). Every
+  EJCH and ZED voice owns a `VoiceMpe` that follows **its own** channel/note, smoothed (1–40 ms).
+* Zones: LOWER (master ch 1, members 2…) or UPPER (master ch 16, members 15…), 1–15 members, per-note bend
+  range 0–96 st (default 48). Master-channel bend stays global (± bend range).
+* Three assignable dimensions — PRESSURE (channel pressure / poly AT), SLIDE (CC 74), STRIKE (velocity) —
+  each with destination (AMP, CUTOFF, PITCH, VIBRATO, WAVE, RESO), amount ±1 and a response curve.
+  On EJCH, CUTOFF is a per-voice tone tilt (EJCH has no filter); WAVE/RESO act on the ZED voices.
+* Voice keys include the expression slot, so the same note on two MPE channels sounds twice and releases correctly.
+* Split: zone 0 = EJCH, 1–3 = ZED modules; range, MIDI channel, transpose, octave, velocity window, volume.
+  Overlapping ranges layer. Each zone remembers the note it started per (channel, key), so note-offs are correct
+  even if transpose or range changes while keys are held.
+
+## 14. MIDI Learn and LOCK (v0.9)
+
+* Right-click any knob, slider or the ribbon → MIDI LEARN / FORGET / RESET. The next CC (any channel) is bound;
+  one CC per parameter and one parameter per CC. CC 64, 80–83 (looper) and 120–127 keep their fixed meaning.
+  The map is saved with the session.
+* 19 LOCK sections (EM 1–6, texture, hybrid, EJCH master, EJCH arp, looper, the three ZED modules, ZED master
+  incl. routing, ZED arps, effects, patch matrix, MPE + split). A locked section is skipped by its own RND button
+  and by GLOBAL RANDOM. Global random now covers every section (arps, looper settings, FX, matrix, MPE dims) with
+  musical constraints; 50 random instruments rendered: all finite, peak ≤ −1 dBFS.
+
+## 15. Presets (v0.9)
+
+| Bank | Factory | User | Scope |
+|---|---|---|---|
+| GLOBAL | 100 | 100 | whole instrument (engines, matrix, MPE, split, FX, arps, looper settings) |
+| ENGINE ONE | 300 | 300 | EM 1–6, texture, hybrid, EJCH master + arp, ring mods, looper settings |
+| HYBRID PM | 200 | 200 | hybrid generator |
+| DURMITOR / LOVĆEN / PROKLETIJE | 200 each | 200 each | the module + its arpeggiator |
+
+* Factory sounds are generated by `Source/dsp/presets/FactoryPresets.h`: hand-written sound-design recipes per
+  category and engine (e.g. ZED drums: kick / snare / hat / tom / zap with pitch envelopes; hybrid brass: tube body,
+  high excitation; EJCH pads: wide morph window + texture field) with deterministic, constrained variation.
+  Names come from the sound (a ZED "Kick" is a kick), unique per bank, sorted A–Z inside each category.
+* **Level matching:** `tools/calibrate_presets.cpp` renders every preset and writes `FactoryPresetGains.h`
+  (correction per preset; sounds that cannot reach the level within their volume range are redesigned).
+  Result: loudness (loudest 100 ms) −22 dBFS for ≥ 93 % of each bank within ±3 dB, none below −34 dBFS, none at the limiter.
+* User presets: `<user app data>/BABYAGA/Presets/<bank>/<name>.bbypreset` (XML, full parameter set; loading
+  applies the bank scope only). Favourites: `favourites.xml`. LOCKs and looper transport are never changed by a preset.
+* Host programs = the 100 GLOBAL factory presets.

@@ -78,6 +78,8 @@ VST3 → `~/.vst3/`.
 
 ```bash
 c++ -std=c++17 -O2 -ISource tests/dsp_tests.cpp -o dsp_tests && ./dsp_tests demos
+c++ -std=c++17 -O2 -ISource tests/patch_tests.cpp -o patch_tests && ./patch_tests          # matrix, MPE, split
+c++ -std=c++17 -O2 -ISource -Itests tests/preset_tests.cpp -o preset_tests && ./preset_tests   # renders all 1200 presets, LOCK
 # or via CMake/CTest after configuring:  ctest --test-dir build -C Release
 ```
 

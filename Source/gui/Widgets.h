@@ -39,7 +39,7 @@ namespace Draw
 
 // ---------------------------------------------------------------- widgets --
 /** Black glass multi-line dot-matrix display. */
-class MatrixDisplay : public juce::Component
+class MatrixDisplay : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     void setLines (const juce::StringArray& l) { if (l != lines) { lines = l; repaint(); } }
