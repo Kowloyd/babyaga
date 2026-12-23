@@ -67,10 +67,12 @@ juce_add_binary_data (BabyagaAssets SOURCES
 target_sources (BABYAGA PRIVATE
     Source/plugin/PluginProcessor.cpp
     Source/plugin/Parameters.cpp
+    Source/plugin/PresetManager.cpp
     Source/gui/IndustrialLookAndFeel.cpp
     Source/gui/Widgets.cpp
     Source/gui/Panels.cpp
     Source/gui/FxPanel.cpp
+    Source/gui/Windows.cpp
     Source/gui/PluginEditor.cpp)
 
 target_include_directories (BABYAGA PRIVATE Source)
@@ -110,3 +112,9 @@ add_test (NAME zed_edit_routing COMMAND babyaga_zed_tests)
 add_executable (babyaga_fx_tests tests/fx_tests.cpp)
 target_include_directories (babyaga_fx_tests PRIVATE Source)
 add_test (NAME master_effects COMMAND babyaga_fx_tests)
+add_executable (babyaga_patch_tests tests/patch_tests.cpp)
+target_include_directories (babyaga_patch_tests PRIVATE Source)
+add_test (NAME patch_mpe_split COMMAND babyaga_patch_tests)
+add_executable (babyaga_preset_tests tests/preset_tests.cpp)
+target_include_directories (babyaga_preset_tests PRIVATE Source tests)
+add_test (NAME factory_presets_lock COMMAND babyaga_preset_tests)

@@ -45,6 +45,9 @@ public:
     void setLines (const juce::StringArray& l) { if (l != lines) { lines = l; repaint(); } }
     void setDotPitch (float p) { pitch = p; repaint(); }
     void paint (juce::Graphics&) override;
+    /** Optional: makes the display a button (preset selectors). */
+    std::function<void()> onClick;
+    void mouseDown (const juce::MouseEvent& e) override { if (onClick && e.mods.isLeftButtonDown()) onClick(); }
 private:
     juce::StringArray lines;
     float pitch = 2.0f;

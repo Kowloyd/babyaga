@@ -140,6 +140,28 @@ void BabyagaProcessor::randomize (bby::params::Section s)
     binder.push (apvts, p);
 }
 
+// ------------------------------------------------------------------ presets
+void BabyagaProcessor::applyPresetScope (int bank, const bby::SynthParams& src)
+{
+    bby::SynthParams p; binder.pull (p);
+    bby::presets::applyScope (bank, src, p);
+    binder.push (apvts, p);
+}
+
+bby::SynthParams BabyagaProcessor::currentParams() const { bby::SynthParams p; binder.pull (p); return p; }
+
+void BabyagaProcessor::setCurrentProgram (int i)
+{
+    const auto list = presets.list (bby::presets::Global, PresetManager::Source::Factory);
+    for (const auto& e : list) if (e.factoryIndex == i) { presets.load (bby::presets::Global, e); return; }
+}
+
+const juce::String BabyagaProcessor::getProgramName (int i)
+{
+    const auto& f = bby::presets::factory (bby::presets::Global);
+    return i >= 0 && i < (int) f.size() ? juce::String (f[(size_t) i].name) : juce::String ("INIT");
+}
+
 // ------------------------------------------------------------------ MIDI learn
 int BabyagaProcessor::indexOf (const juce::String& id) const
 {
@@ -164,7 +186,7 @@ juce::String BabyagaProcessor::learnedText (const juce::String& id) const
     const int idx = indexOf (id);
     for (int k = 0; k < 16 * 128; ++k)
         if (learnMap[(size_t) k].load() == idx + 1)
-            return "CC " + juce::String (k % 128) + " \xc2\xb7 CH " + juce::String (k / 128 + 1);
+            return "CC " + juce::String (k % 128) + " / CH " + juce::String (k / 128 + 1);
     return {};
 }
 
@@ -224,6 +246,7 @@ void BabyagaProcessor::getStateInformation (juce::MemoryBlock& dest)
             learn.appendChild (e, nullptr);
         }
     state.appendChild (learn, nullptr);
+    state.appendChild (presets.toTree(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -244,6 +267,7 @@ void BabyagaProcessor::setStateInformation (const void* data, int size)
                 }
                 tree.removeChild (learn, nullptr);
             }
+            if (auto pr = tree.getChildWithName ("PRESETS"); pr.isValid()) { presets.fromTree (pr); tree.removeChild (pr, nullptr); }
             ++learnVersion;
             apvts.replaceState (tree);
         }

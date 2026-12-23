@@ -1,5 +1,6 @@
 // BABYAGA — Panels.cpp  (Eurorack layout)
 #include "Panels.h"
+#include "Windows.h"
 #include "dsp/ejch/EmSources.h"
 #include "dsp/core/DspCommon.h"
 
@@ -13,6 +14,7 @@ juce::Slider& Panel::knob (const juce::String& id, const juce::String& caption, 
     auto* s = sliders.add (new juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox));
     s->getProperties().set ("knob", bakelite ? "bakelite" : "chrome");
     s->getProperties().set ("onLight", light);
+    s->getProperties().set ("paramId", id);   // right-click → MIDI LEARN
     s->setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
     s->setMouseDragSensitivity (220);
     s->setPopupDisplayEnabled (false, false, nullptr);
@@ -260,17 +262,37 @@ SystemModule::SystemModule (UiContext& c) : Panel (c, Material::Aluminium, true,
     fxButton.setTooltip ("Master effects: delay, reverb, distortion, saturation");
     fxButton.onClick = [this] { if (onFx) onFx(); };
     addAndMakeVisible (fxButton);
+    const char* tips[] { "Central preset browser (1200 factory sounds, user banks)", "Global patch matrix", "MPE editor",
+                         "Keyboard split (up to four zones)", "Protect sections from RANDOM" };
+    const char* names[] { "PRESETS", "PATCH", "MPE", "SPLIT", "LOCK" };
+    for (int i = 0; i < 5; ++i)
+    {
+        auto* b = windowButtons.add (new CapButton (names[i], i == 4 ? Palette::aluShade : Palette::amber));
+        b->setTooltip (tips[i]);
+        b->onClick = [this, i] { if (onWindow) onWindow (i); };
+        addAndMakeVisible (b);
+    }
+    prevPreset.onClick = [this] { ctx.proc.presets.step (bby::presets::Global, -1); };
+    nextPreset.onClick = [this] { ctx.proc.presets.step (bby::presets::Global, 1); };
+    prevPreset.setTooltip ("Previous global preset"); nextPreset.setTooltip ("Next global preset");
+    addAndMakeVisible (prevPreset); addAndMakeVisible (nextPreset);
+    display.onClick = [this] { if (onWindow) onWindow (0); };
+    display.setTooltip ("Global preset — click to open the preset browser");
     startTimerHz (30);
 }
 
 void SystemModule::resized()
 {
-    display.setBounds (8, 64, getWidth() - 16, 40);
-    outMeter.setBounds ((int) cx() - 52, 114, 104, 62);
-    place (*ejchOn, 26, 214, 28); place (*zedOn, (float) getWidth() - 26, 214, 28);
-    place (*master, cx(), 212, 46);
-    scale.setBounds ((int) cx() - 46, 262, 92, 18);
-    fxButton.setBounds ((int) cx() - 34, 300, 68, 22);
+    display.setBounds (8, 62, getWidth() - 16, 40);
+    prevPreset.setBounds (8, 106, 28, 16); nextPreset.setBounds (getWidth() - 36, 106, 28, 16);
+    outMeter.setBounds ((int) cx() - 40, 106, 80, 46);
+    place (*ejchOn, 24, 186, 26); place (*zedOn, (float) getWidth() - 24, 186, 26);
+    place (*master, cx(), 182, 42);
+    // window caps: PRESETS · FX / PATCH · MPE / SPLIT · LOCK
+    juce::TextButton* grid[] { windowButtons[0], &fxButton, windowButtons[1], windowButtons[2], windowButtons[3], windowButtons[4] };
+    const int bw = (getWidth() - 22) / 2;
+    for (int k = 0; k < 6; ++k) grid[k]->setBounds (8 + (k % 2) * (bw + 6), 222 + (k / 2) * 24, bw, 19);
+    scale.setBounds ((int) cx() - 40, 300, 80, 16);
 }
 
 void SystemModule::paintDecor (juce::Graphics& g)
@@ -283,7 +305,7 @@ void SystemModule::paintDecor (juce::Graphics& g)
     g.setColour (Palette::engraveDark); g.drawText ("BABYAGA", logo, juce::Justification::centred, false);
     g.setFont (Fonts::thin (8.0f).withExtraKerningFactor (0.3f));
     g.drawText ("EMF POLYPHONIC SYNTH", juce::Rectangle<float> (0, 46, (float) getWidth(), 10), juce::Justification::centred, false);
-    Draw::engraved (g, "UI SCALE", { cx() - 46.0f, 282.0f, 92.0f, 10.0f }, true, 8.0f);
+    Draw::engraved (g, "UI SCALE", { cx() - 46.0f, 317.0f, 92.0f, 10.0f }, true, 7.4f);
 }
 
 void SystemModule::showParameter (const juce::String& name, const juce::String& value)
@@ -295,8 +317,9 @@ void SystemModule::timerCallback()
 {
     outMeter.setLevel (ctx.proc.ejchLevel.load());
     if (touchHold > 0) { --touchHold; display.setLines ({ lastName.substring (0, 19), ">" + lastValue.substring (0, 18) }); return; }
-    display.setLines ({ "BPM " + juce::String (ctx.proc.hostBpm.load(), 1) + (ctx.proc.hostPlaying.load() ? " PLAY" : " STOP"),
-                        "VOICES " + juce::String (ctx.proc.activeVoices.load()).paddedLeft ('0', 2) });
+    display.setLines ({ ctx.proc.presets.currentName (bby::presets::Global).toUpperCase().substring (0, 19),
+                        "BPM " + juce::String (ctx.proc.hostBpm.load(), 0) + (ctx.proc.hostPlaying.load() ? " PLAY " : " STOP ")
+                            + "V" + juce::String (ctx.proc.activeVoices.load()).paddedLeft ('0', 2) });
 }
 
 // =============================================================== EM module
@@ -483,6 +506,8 @@ ZedModulePanel::ZedModulePanel (UiContext& c, int index) : Panel (c, Material::G
     addAndMakeVisible (info); assign (&info);
     buildArpPage ("z" + juce::String (idx + 1) + "arp", false, idx == 0);
     buildEditPage();
+    info.onClick = [this] { showPresetMenu (ctx, bby::presets::Durmitor + idx, info, [this] { if (onBrowse) onBrowse (bby::presets::Durmitor + idx); }); };
+    info.setTooltip ("Module preset (200 factory + 200 user) — click to choose");
     info.setDotPitch (1.0f);
     startTimerHz (8);
 }
@@ -575,10 +600,12 @@ void ZedModulePanel::paintExtraPage (juce::Graphics& g, int)
 
 void ZedModulePanel::timerCallback()
 {
-    static const char* osc[] { "MORPH+FM", "SAW+SYNC", "DCO+SUB" };
+    // preset selector line: current module preset + filter mode
     const auto pre = "z" + juce::String (idx + 1);
     const bool l24 = ctx.apvts.getRawParameterValue (pre + "_lpf24")->load() > 0.5f;
-    info.setLines ({ juce::String (osc[idx]) + "  " + (idx == 0 ? "SVF " : "LDR ") + (l24 ? "24DB" : "12DB") });
+    const auto tag = juce::String (idx == 0 ? "SVF" : "LDR") + (l24 ? "24" : "12");
+    const int maxName = chorus != nullptr ? 14 : 30;
+    info.setLines ({ ctx.proc.presets.currentName (bby::presets::Durmitor + idx).toUpperCase().substring (0, maxName).paddedRight (' ', maxName) + " " + tag });
 }
 
 // ============================================================== ZED master
@@ -660,6 +687,7 @@ PerformModule::PerformModule (UiContext& c) : Panel (c, Material::Anthracite, fa
     addAndMakeVisible (ribbon);
     ribbonAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (ctx.apvts, "g_ribbon", ribbon);
     ribbon.setDoubleClickReturnValue (true, 0.5);
+    ribbon.getProperties().set ("paramId", "g_ribbon");   // right-click → MIDI LEARN (for controllers without a ribbon)
     ribbon.onValueChange = [this] { if (ctx.onTouch) ctx.onTouch ("RIBBON " + target->getText(), juce::String (ribbon.getValue() * 2.0 - 1.0, 2)); };
     // pitch / filter / morph spring back to centre like a hardware ribbon; glide / modulation hold
     target->onChange = [this] { const int i = target->getSelectedItemIndex(); ribbon.springBack = i == 0 || i == 2 || i == 4; };

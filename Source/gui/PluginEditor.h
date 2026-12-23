@@ -4,6 +4,7 @@
 #include "IndustrialLookAndFeel.h"
 #include "Panels.h"
 #include "FxPanel.h"
+#include "Windows.h"
 
 /** Fixed 1100×760 design surface: a two-row, 84 HP Eurorack case. Scaled as a
     whole (50 %–150 %) so layout, logo and typography never distort. */
@@ -13,6 +14,8 @@ public:
     explicit BabyagaContent (bby::ui::UiContext&);
     void paint (juce::Graphics&) override;
     void resized() override;
+    /** Right-click on any knob / slider / the ribbon: MIDI LEARN menu. */
+    void mouseDown (const juce::MouseEvent&) override;
 
     bby::ui::SystemModule system;
 private:
@@ -24,6 +27,14 @@ private:
     bby::ui::ZedMasterPanel zedMaster;
     bby::ui::PerformModule perform;
     bby::ui::FxPanel fxPanel;
+    bby::ui::PresetWindow presetWindow;
+    bby::ui::PatchWindow patchWindow;
+    bby::ui::MpeWindow mpeWindow;
+    bby::ui::SplitWindow splitWindow;
+    bby::ui::LockWindow lockWindow;
+    bby::ui::UiContext& ctx;
+    void showOverlay (juce::Component&);
+    std::vector<juce::Component*> overlays() { return { &fxPanel, &presetWindow, &patchWindow, &mpeWindow, &splitWindow, &lockWindow }; }
     /** Lays modules side by side from their HP widths. */
     static void rack (std::initializer_list<bby::ui::Panel*>, int y);
 };

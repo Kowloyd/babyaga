@@ -113,6 +113,10 @@ public:
     std::function<void (float)> onScale;
     CapButton fxButton { "FX", Palette::amber };
     std::function<void()> onFx;
+    /** 0 PRESETS · 1 PATCH · 2 MPE · 3 SPLIT · 4 LOCK */
+    std::function<void (int)> onWindow;
+    juce::OwnedArray<CapButton> windowButtons;   // PRESETS · PATCH · MPE · SPLIT · LOCK
+    CapButton prevPreset { "<", Palette::aluShade }, nextPreset { ">", Palette::aluShade };
 private:
     void paintDecor (juce::Graphics&) override;
     void timerCallback() override;
@@ -189,6 +193,7 @@ class ZedModulePanel : public Panel, private juce::Timer
 public:
     ZedModulePanel (UiContext&, int index);
     void resized() override;
+    std::function<void (int bank)> onBrowse;   // open the preset browser on this bank
 private:
     void paintDecor (juce::Graphics&) override;
     void paintHeader (juce::Graphics&) override;

@@ -509,12 +509,11 @@ inline void calibrate (int bank, int index, SynthParams& p)
 inline int perCategory (int total, int cats, int c) { return total / cats + (c < total % cats ? 1 : 0); }
 } // namespace detail
 
-/** All factory presets of a bank, sorted by category, then alphabetically. Built once, on first use. */
-inline const std::vector<Preset>& factory (int bank)
+namespace detail
 {
-    static std::vector<Preset> banks[BankCount];
-    auto& v = banks[std::clamp (bank, 0, (int) BankCount - 1)];
-    if (! v.empty()) return v;
+inline std::vector<Preset> buildBank (int bank)
+{
+    std::vector<Preset> v;
     const auto& info = bankInfo (bank);
     const int nc = (int) info.categories.size();
     std::set<std::string> used;
@@ -522,18 +521,18 @@ inline const std::vector<Preset>& factory (int bank)
     for (int c = 0; c < nc; ++c)
     {
         const std::string cat = info.categories[(size_t) c];
-        const int n = detail::perCategory (info.factory, nc, c);
+        const int n = perCategory (info.factory, nc, c);
         std::vector<Preset> cv;
-        const auto& adj = detail::adjectives();
-        const auto& nn = detail::nouns (cat);
+        const auto& adj = adjectives();
+        const auto& nn = nouns (cat);
         for (int i = 0; i < n; ++i)
         {
             Preset pr; pr.category = c;
             std::vector<std::string> hint;
             const int gi = (int) (seed - 1000u * (uint32_t) (bank + 1));
-            pr.p = detail::makeOne (bank, cat, seed + 100003u * (uint32_t) detail::kPresetReroll[bank][gi], &hint);
+            pr.p = makeOne (bank, cat, seed + 100003u * (uint32_t) kPresetReroll[bank][gi], &hint);
             const auto& pool = hint.empty() ? nn : hint;
-            detail::Gen ng (seed * 31u + 7u);
+            Gen ng (seed * 31u + 7u);
             ++seed;
             for (int tries = 0; tries < 4000; ++tries)
             {
@@ -541,12 +540,26 @@ inline const std::vector<Preset>& factory (int bank)
                 if (used.insert (name).second) { pr.name = name; break; }
             }
             pr.genIndex = gi;
-            detail::calibrate (bank, pr.genIndex, pr.p);
+            calibrate (bank, pr.genIndex, pr.p);
             cv.push_back (std::move (pr));
         }
-        std::sort (cv.begin(), cv.end(), [] (const Preset& a, const Preset& b) { return a.name < b.name; });
+        std::sort (cv.begin(), cv.end(), [] (const Preset& x, const Preset& y) { return x.name < y.name; });
         for (auto& pr : cv) v.push_back (std::move (pr));
     }
     return v;
+}
+} // namespace detail
+
+/** All factory presets of a bank, sorted by category, then alphabetically.
+    Built once (thread-safe static initialisation), in well under a second for all six banks. */
+inline const std::vector<Preset>& factory (int bank)
+{
+    static const std::array<std::vector<Preset>, BankCount> banks = []
+    {
+        std::array<std::vector<Preset>, BankCount> a;
+        for (int b = 0; b < BankCount; ++b) a[(size_t) b] = detail::buildBank (b);
+        return a;
+    }();
+    return banks[(size_t) std::clamp (bank, 0, (int) BankCount - 1)];
 }
 } // namespace bby::presets

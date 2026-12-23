@@ -408,7 +408,7 @@ std::vector<Def> build()
     for (int k = 0; k < kNumLockSections; ++k)
     {
         const size_t z = (size_t) k;
-        B.b ("lock_" + juce::String (k), juce::String ("Lock ") + juce::CharPointer_UTF8 (lockSectionName (k)), false,
+        B.b ("lock_" + juce::String (k), "Lock " + juce::String::fromUTF8 (lockSectionName (k)), false,
              [z] (SynthParams& p) -> bool& { return p.locks[z]; });
     }
     return std::move (B.v);

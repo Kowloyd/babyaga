@@ -5,6 +5,7 @@
 #include "Parameters.h"
 #include "dsp/BabyagaSynth.h"
 #include "dsp/Randomizer.h"
+#include "PresetManager.h"
 
 class BabyagaProcessor : public juce::AudioProcessor
 {
@@ -27,10 +28,11 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 4.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Init"; }
+    // host programs = the 100 GLOBAL factory presets
+    int getNumPrograms() override { return (int) bby::presets::factory (bby::presets::Global).size(); }
+    int getCurrentProgram() override { return juce::jmax (0, presets.currentEntry (bby::presets::Global).factoryIndex); }
+    void setCurrentProgram (int i) override;
+    const juce::String getProgramName (int i) override;
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock&) override;
@@ -39,6 +41,10 @@ public:
     // ---- used by the editor (message thread) ----
     void randomize (bby::params::Section s);
     juce::AudioProcessorValueTreeState apvts;
+    PresetManager presets { *this };
+    /** Apply the bank's scope of `src` to the current parameters (message thread). */
+    void applyPresetScope (int bank, const bby::SynthParams& src);
+    bby::SynthParams currentParams() const;
 
     std::atomic<float> zedLevel[3] {};
     std::atomic<float> ejchLevel { 0.0f };
